@@ -37,7 +37,7 @@ calc_cochran_rate_strata <- function(bydat
                      , allk = allk[1]
                      , d = sum(BYCATCH)
                      , n_orig = n_distinct(LINK1)
-                     , n = n_distinct(paste(CAMSID,SUBTRIP,sep="_"))
+                     , n = n_distinct(CAMSID, SUBTRIP)
                      , k = sum(KALL)
                      # , avg_seadays = mean(SEADAYS, na.rm=T)
     )
@@ -116,29 +116,36 @@ calc_cochran_rate_strata <- function(bydat
 
 
   if(nrow(bydat) > 0 ) {
-    # C = ddply(bydat, "STRATA", function(x) cochran_calc_ss(x, x$N[1], targCV))
-
     C = bydat |>
       dplyr::group_by(STRATA) |>
-      dplyr::mutate(n_obs = n_distinct(CAMSID, SUBTRIP)) |>
-      dplyr::group_modify(~ calc_cochran_rate(
-        df = .x,
-        n_trips = as.numeric(.x$N[1]),
-        n_obs = as.numeric(.x$n_obs[1]),
-        CV_targ = targCV
-      ),
-      .keep = TRUE
+      dplyr::summarise(
+        N = as.numeric(N[1]),
+        n = as.numeric(dplyr::n_distinct(CAMSID, SUBTRIP)),
+        sum_d = sum(BYCATCH),
+        sum_k = sum(KALL),
+        sum_d2 = sum(BYCATCH^2),
+        sum_k2 = sum(KALL^2),
+        sum_dk = sum(BYCATCH * KALL),
+        .groups = "drop"
       ) |>
-      ungroup()
-    # dplyr::group_modify(.f = calc_cochran_rate(l_N = .$N[1], l_CVtarg = targCV))
-    # dplyr::summarise(calc_cochran_rate(.$N[1], targCV))
-
-    # C = bydat |>
-    #   dplyr::group_by(STRATA) |>
-    #   dplyr::summarise(calc_cochran_rate(.$N[1], targCV))
-    # group_map(~ calc_cochran_rate(.x, .$N[1], targCV) , .keep = T)
-
-    # C$REQ_SEADAYS = C$REQ_SAMPLES*byout$avg_seadays
+      dplyr::mutate(
+        RE_mean = sum_d / sum_k,
+        dsq_term = pmax(0, sum_d2 + (RE_mean^2) * sum_k2 - 2 * RE_mean * sum_dk) / (n - 1),
+        N_term = dplyr::if_else(N < n, 0, (N - n) / (N * n)),
+        K_term = 1 / ((sum_k / n)^2),
+        RE_var = N_term * K_term * dsq_term,
+        RE_se = sqrt(RE_var),
+        RE_rse = dplyr::if_else(RE_mean == 0, 0, RE_se / RE_mean),
+        CV_TARG = targCV,
+        REQ_SAMPLES = if (is.na(targCV)) {
+          NA_real_
+        } else {
+          T1 <- dsq_term * K_term
+          T1 / ((targCV * RE_mean)^2 + (T1 / N))
+        },
+        REQ_COV = REQ_SAMPLES / N
+      ) |>
+      dplyr::select(STRATA, N, n, RE_mean, RE_var, RE_se, RE_rse, CV_TARG, REQ_SAMPLES, REQ_COV)
 
     # fill in missing strata from tout
     C <- C |>
@@ -154,7 +161,8 @@ calc_cochran_rate_strata <- function(bydat
     C <- C |>
       dplyr::select(-dplyr::any_of(c("K", "N"))) |>
       dplyr::left_join(tout |> dplyr::select(STRATA, K, N), by = "STRATA") |>
-      dplyr::mutate(D = K * RE_mean)
+      dplyr::mutate(D = K * RE_mean) |>
+      dplyr::select(STRATA, N, n, RE_mean, RE_var, RE_se, RE_rse, CV_TARG, REQ_SAMPLES, REQ_COV, D, K)
 
     # calculate a TOTAL CV from individual results
     if(sum(C$D, na.rm=TRUE) > 0) {

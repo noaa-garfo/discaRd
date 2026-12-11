@@ -42,23 +42,38 @@ joined_table =  joined_table |>
   ), .after = FULL_STRATA
   )
 
-# Use the individual columns to group and tally unobs suntrips (N)
+# Use the individual columns to group and tally unobs subtrips (N)
 
-for(iloop in seq_len(nrow(sidx))){
-  svars = str_split(sidx$STRATA_USED[iloop], ';') |> unlist()
+if (nrow(sidx) > 0) {
+  unobs_rows = joined_table |>
+    dplyr::ungroup() |>
+    dplyr::filter(is.na(LINK1))
 
-  dtype = sidx$DISCARD_SOURCE[iloop]
+  seen_strata <- list()
 
-  N_name = paste('N', dtype, sep = '_')
+  for(iloop in seq_len(nrow(sidx))){
+    strata_key = sidx$STRATA_USED[iloop]
+    dtype = sidx$DISCARD_SOURCE[iloop]
+    N_name = paste('N', dtype, sep = '_')
 
-  ntable = joined_table |>
-    dplyr::group_by(dplyr::across(dplyr::all_of(svars))) |>
-    dplyr::summarize(N = n_distinct(CAMSID[is.na(LINK1)], SUBTRIP[is.na(LINK1)]), .groups = "drop") |>
-    dplyr::rename({{N_name}} := N)
+    if (strata_key %in% names(seen_strata)) {
+      prev_name = seen_strata[[strata_key]]
+      joined_table[[N_name]] = joined_table[[prev_name]]
+      next
+    }
 
-  joined_table = joined_table |>
-    left_join(ntable, by = svars)
+    svars = str_split(strata_key, ';') |> unlist()
 
+    ntable = unobs_rows |>
+      dplyr::distinct(dplyr::across(dplyr::all_of(c(svars, "CAMSID", "SUBTRIP")))) |>
+      dplyr::count(dplyr::across(dplyr::all_of(svars)), name = N_name)
+
+    joined_table = joined_table |>
+      left_join(ntable, by = svars)
+
+    joined_table[[N_name]] = tidyr::replace_na(joined_table[[N_name]], 0L)
+    seen_strata[[strata_key]] = N_name
+  }
 }
 
 # add columns so case_when doesn't crash

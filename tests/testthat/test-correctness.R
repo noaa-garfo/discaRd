@@ -25,6 +25,25 @@ test_that("add_nobs reaches fallback branch for DISCARD_SOURCE == 'A' and handle
   res_obs <- add_nobs(df_obs_only)
   expect_equal(nrow(res_obs), 3L)
   expect_true(all(is.na(res_obs$N_USED)))
+
+  df_it <- tibble::tibble(
+    CAMSID = c("1", "2", "3", "4"),
+    SUBTRIP = c("1", "1", "1", "1"),
+    LINK1 = c(NA_character_, NA_character_, "L3", NA_character_),
+    DISCARD_SOURCE = c("I", "T", "O", "I"),
+    STRATA_USED = c("A_COL", "A_COL", "", "A_COL"),
+    A_COL = c("S1", "S1", "S2", "S1"),
+    FULL_STRATA = c("F", "F", "F", "F"),
+    n_obs_trips_f = c(6L, 2L, 0L, 6L),
+    n_obs_trips_p = c(1L, 6L, 0L, 1L),
+    n_obs_trips_f_a = c(6L, 2L, 0L, 6L),
+    n_obs_trips_p_a = c(1L, 6L, 0L, 1L),
+    n_B = c(0L, 0L, 0L, 0L)
+  )
+  res_it <- add_nobs(df_it)
+  expect_equal(res_it$N_I, c(3L, 3L, 0L, 3L))
+  expect_equal(res_it$N_T, c(3L, 3L, 0L, 3L))
+  expect_equal(res_it$N_USED, c(3L, 3L, NA_integer_, 3L))
 })
 
 test_that("make_strata_desc handles empty and mixed STRATA_USED", {
@@ -152,3 +171,44 @@ test_that("summarise_single_discard_row collapses multi-species trips and stamps
   expect_equal(res$DISCARD[res$CAMSID == "C1"], 5)
   expect_equal(res$DISCARD[res$CAMSID == "C2"], 0)
 })
+
+test_that("vectorized calc_cochran_rate_strata matches calc_cochran_rate per stratum", {
+  trips <- tibble::tibble(
+    CAMSID = as.character(1:12),
+    SUBTRIP = rep("1", 12),
+    STRATA = c(rep("S1", 5), rep("S2", 4), rep("S3", 3)),
+    LIVE_POUNDS = c(100, 150, 200, 120, 180, 300, 400, 500, 600, 100, 200, 300)
+  )
+  bydat <- tibble::tibble(
+    CAMSID = c("1", "2", "3", "6", "7", "8", "10", "11", "12", "12b"),
+    SUBTRIP = rep("1", 10),
+    LINK1 = paste0("L", 1:10),
+    STRATA = c("S1", "S1", "S1", "S2", "S2", "S2", "S3", "S3", "S3", "S3"),
+    BYCATCH = c(5, 18, 12, 0, 0, 0, 10, 20, 30, 40),
+    KALL = c(100, 150, 200, 300, 400, 500, 100, 200, 300, 400)
+  )
+
+  res <- calc_cochran_rate_strata(
+    bydat = bydat,
+    trips = trips,
+    targCV = 0.3,
+    strata_name = "STRATA",
+    strata_complete = c("S1", "S2", "S3")
+  )
+
+  for (st in c("S1", "S2", "S3")) {
+    sub_b <- bydat[bydat$STRATA == st, ]
+    n_trips <- res$tout$N[res$tout$STRATA == st]
+    n_obs <- dplyr::n_distinct(sub_b$CAMSID, sub_b$SUBTRIP)
+    ref <- calc_cochran_rate(sub_b, n_trips = n_trips, n_obs = n_obs, CV_targ = 0.3)
+    got <- res$C[res$C$STRATA == st, ]
+
+    expect_equal(got$RE_mean, ref$RE_mean, tolerance = 1e-12)
+    expect_equal(got$RE_var, ref$RE_var, tolerance = 1e-12)
+    expect_equal(got$RE_se, ref$RE_se, tolerance = 1e-12)
+    expect_equal(got$RE_rse, ref$RE_rse, tolerance = 1e-12)
+    expect_equal(got$REQ_SAMPLES, ref$REQ_SAMPLES, tolerance = 1e-12)
+    expect_equal(got$REQ_COV, ref$REQ_COV, tolerance = 1e-12)
+  }
+})
+
