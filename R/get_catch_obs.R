@@ -4,6 +4,10 @@
 #' @param con database connection
 #' @param start_year start year (calendar year)
 #' @param end_year end year (calendar year)
+#' @param schema optional Oracle schema prefix (e.g., `"CAMS_GARFO"`). Defaults to `NULL` (unqualified).
+#' @param mrem_table optional precomputed MREM adjustment table; when `NULL`, queries `cams_alloc_gf_mrem`.
+#' @param include_itis_tsn logical; whether to include a separate `ITIS_TSN` column in addition to `SPECIES_ITIS`.
+#' @param include_cams_subtrip logical; whether to include `CAMS_SUBTRIP` in the SQL query.
 #'
 #' @return a list with the elements needed for discard estimation:
 #' * gf_dat : a data frame of groundfish only trips. This is used only in \link{discard_groundfish.R}
@@ -21,9 +25,20 @@
 #' gc()
 #'
 
-get_catch_obs <- function(con = con_maps, start_year = 2017, end_year = 2022){
+get_catch_obs <- function(con = con_maps,
+                          start_year = 2017,
+                          end_year = 2022,
+                          schema = NULL,
+                          mrem_table = NULL,
+                          include_itis_tsn = FALSE,
+                          include_cams_subtrip = TRUE){
 
   t1 = Sys.time()
+
+  tbl_prefix <- if (is.null(schema) || !nzchar(schema)) "" else paste0(schema, ".")
+  cams_subtrip_select <- if (isTRUE(include_cams_subtrip)) "\t, c.camsid||'_'||c.subtrip as cams_subtrip\n" else ""
+  cams_subtrip_group <- if (isTRUE(include_cams_subtrip)) "\t, c.camsid||'_'||c.subtrip\n" else ""
+  itis_select <- if (isTRUE(include_itis_tsn)) "  , itis_tsn\n" else ""
 
   print(paste0("Pulling CAMS_OBS_CATCH data for ", start_year, "-", end_year))
 
@@ -35,9 +50,9 @@ get_catch_obs <- function(con = con_maps, start_year = 2017, end_year = 2022){
   , AREA
 	, vtrserno
 	, c.camsid
-	, c.subtrip
-	, c.camsid||'_'||c.subtrip as cams_subtrip --as.CAMS_SUBTRIP
-	, link1 as link1
+	, c.subtrip\n",
+	cams_subtrip_select,
+	"	, link1 as link1
 	, source
 	, offwatch_link1
 	, link3
@@ -46,8 +61,9 @@ get_catch_obs <- function(con = con_maps, start_year = 2017, end_year = 2022){
 	, fishdisp
 	, docid
 	, nespp3
-  , itis_tsn as SPECIES_ITIS
-  , SECGEAR_MAPPED as GEARCODE
+  , itis_tsn as SPECIES_ITIS\n",
+  itis_select,
+  "  , SECGEAR_MAPPED as GEARCODE
 	, NEGEAR
 	, GEARTYPE
 	, MESH_CAT
@@ -78,8 +94,8 @@ get_catch_obs <- function(con = con_maps, start_year = 2017, end_year = 2022){
 	, NVL(sum(discard_prorate),0) as discard_prorate
 	, NVL(round(max(subtrip_kall)),0) as subtrip_kall
 	, NVL(round(max(obs_kall)),0) as obs_kall
-	from CAMS_OBS_CATCH c
-	left join (select distinct camsid, subtrip, exempt_7130, scallop_area from CAMS_SUBTRIP) s
+	from ", tbl_prefix, "CAMS_OBS_CATCH c
+	left join (select distinct camsid, subtrip, exempt_7130, scallop_area from ", tbl_prefix, "CAMS_SUBTRIP) s
 	on c.camsid = s.camsid and c.subtrip = s.subtrip
 
 	where year >=", start_year , "
@@ -90,10 +106,9 @@ get_catch_obs <- function(con = con_maps, start_year = 2017, end_year = 2022){
   , PERMIT
 	, vtrserno
 	, c.camsid
-	, c.subtrip
---	, c.CAMS_SUBTRIP
-    , c.camsid||'_'||c.subtrip --as cams_subtrip --as.CAMS_SUBTRIP
-	, link1
+	, c.subtrip\n",
+	cams_subtrip_group,
+	"	, link1
 	, source
 	, offwatch_link1
 	, link3
@@ -240,18 +255,24 @@ get_catch_obs <- function(con = con_maps, start_year = 2017, end_year = 2022){
 
 
   # Add MREM adjustment View
-  # mrem = ROracle::dbGetQuery(con, 'select distinct CAMSID, SUBTRIP, KALL_MREM_ADJ, KALL_MREM_ADJ_RATIO
-  # 										from cams_alloc_gf_mrem')
-
-  mrem = ROracle::dbGetQuery(con, "select distinct CAMSID||'_'|| SUBTRIP as CAMS_SUBTRIP, KALL_MREM_ADJ, KALL_MREM_ADJ_RATIO
-										from cams_alloc_gf_mrem")
+  mrem = if (is.null(mrem_table)) {
+    ROracle::dbGetQuery(
+      con,
+      paste0(
+        "select distinct CAMSID, SUBTRIP, KALL_MREM_ADJ, KALL_MREM_ADJ_RATIO\n",
+        "from ", tbl_prefix, "cams_alloc_gf_mrem"
+      )
+    )
+  } else {
+    mrem_table
+  }
 
   mrem <- mrem |>
-    dplyr::mutate(DOCID = CAMS_SUBTRIP)
+    dplyr::select(CAMSID, SUBTRIP, KALL_MREM_ADJ, KALL_MREM_ADJ_RATIO)
 
   # make the MREM KALL adjustment
   gf_dat = gf_dat |>
-    dplyr::left_join(mrem, by = join_by(CAMS_SUBTRIP)) |>
+    dplyr::left_join(mrem, by = c("CAMSID", "SUBTRIP")) |>
     dplyr::mutate(
       SUBTRIP_KALL = case_when(
         !is.na(KALL_MREM_ADJ) ~ KALL_MREM_ADJ

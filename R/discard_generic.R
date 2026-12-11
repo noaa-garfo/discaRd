@@ -136,10 +136,70 @@ discard_generic <- function(con = con_maps
       dplyr::filter(ITIS_TSN == species_itis) |>
       dplyr::distinct(OBS_CODES)
 
-    #--------------------------------------------------------------------------------#
-    # make tables ----
+    joined_table <- run_discard_generic_species(
+      species_itis = species_itis,
+      species_name = species$ITIS_NAME[i],
+      FY = FY,
+      FY_TYPE = FY_TYPE,
+      start_date = start_date,
+      end_date = end_date,
+      all_dat = all_dat,
+      CAMS_GEAR_STRATA = CAMS_GEAR_STRATA,
+      STOCK_AREAS = STOCK_AREAS,
+      CAMS_DISCARD_MORTALITY_STOCK = CAMS_DISCARD_MORTALITY_STOCK,
+      OBS_REMOVE = OBS_REMOVE,
+      stratvars = stratvars,
+      fishdisp_exclude = fishdisp_exclude
+    )
 
-    ddat_focal <- all_dat |>
+    outfile = file.path(save_dir, paste0('discard_est_', species_itis, '_trips', FY,'.fst'))
+
+    fst::write_fst(x = joined_table, path = outfile)
+    #
+    # system(paste("chmod 770", outfile))
+
+    t2 = Sys.time()
+
+    # print(paste('RUNTIME: ', round(difftime(t2, t1, units = "mins"),2), ' MINUTES',  sep = ''))
+
+  }
+
+}
+
+# Internal shared single-species estimation helper for discard_generic() and discard_generic_diagnostic()
+run_discard_generic_species <- function(species_itis,
+                                        species_name,
+                                        FY,
+                                        FY_TYPE,
+                                        start_date,
+                                        end_date,
+                                        all_dat,
+                                        CAMS_GEAR_STRATA,
+                                        STOCK_AREAS,
+                                        CAMS_DISCARD_MORTALITY_STOCK,
+                                        OBS_REMOVE,
+                                        stratvars,
+                                        fishdisp_exclude) {
+
+  species_itis <- as.character(species_itis)
+  species_itis_srce <- as.character(as.numeric(species_itis))
+
+  all_dat <- all_dat |>
+    dplyr::mutate(OBS_DISCARD = dplyr::case_when(SPECIES_ITIS == species_itis ~ DISCARD_PRORATE,
+                                                 TRUE ~ 0))
+
+  # swap underscores for hyphens where compound stocks exist ----
+  STOCK_AREAS <- STOCK_AREAS |>
+    dplyr::mutate(SPECIES_ESTIMATION_REGION = str_replace(SPECIES_ESTIMATION_REGION, '_', '-')) |>
+    dplyr::mutate(SPECIES_ESTIMATION_REGION = str_replace(SPECIES_ESTIMATION_REGION, '_', '-'))
+
+  CAMS_DISCARD_MORTALITY_STOCK <- CAMS_DISCARD_MORTALITY_STOCK |>
+    dplyr::mutate(SPECIES_ESTIMATION_REGION = str_replace(SPECIES_ESTIMATION_REGION, '_', '-'))
+
+  #--------------------------------------------------------------------------------#
+  # make tables ----
+
+  ddat_focal <- all_dat |>
       mutate(TDATE = as.POSIXct(trunc(DATE_TRIP, 'day'))) |>
       filter(TDATE >= start_date & TDATE <= end_date) |>
       # dplyr::filter(DATE_TRIP >= start_date & DATE_TRIP <= end_date) |> ## time element is here!!
@@ -375,7 +435,7 @@ discard_generic <- function(con = con_maps
         right_join(y = ddat_focal_cy, by = 'STRATA') |>
         as_tibble() |>
         dplyr::mutate(SPECIES_ITIS_EVAL = species_itis
-                      , COMNAME_EVAL = species$ITIS_NAME[i]
+                      , COMNAME_EVAL = species_name
                       , FISHING_YEAR = FY
                       , FY_TYPE = FY_TYPE) |>
         dplyr::rename(FULL_STRATA = STRATA)
@@ -384,7 +444,7 @@ discard_generic <- function(con = con_maps
         right_join(y = ddat_focal_cy, by = 'STRATA') |>
         as_tibble() |>
         dplyr::mutate(SPECIES_ITIS_EVAL = species_itis
-                      , COMNAME_EVAL = species$ITIS_NAME[i]
+                      , COMNAME_EVAL = species_name
                       , FISHING_YEAR = FY
                       , FY_TYPE = FY_TYPE) |>
         dplyr::rename(FULL_STRATA = STRATA)
@@ -595,7 +655,7 @@ discard_generic <- function(con = con_maps
       ) |>
       dplyr::mutate(COAL_RATE = coalesce(COAL_RATE, BROAD_STOCK_RATE)) |>
       dplyr::mutate(SPECIES_ITIS_EVAL = species_itis
-                    , COMNAME_EVAL = species$ITIS_NAME[i]
+                    , COMNAME_EVAL = species_name
                     , FISHING_YEAR = FY
                     , FY_TYPE = FY_TYPE)
 
@@ -691,17 +751,7 @@ discard_generic <- function(con = con_maps
       dplyr::mutate(STRATA_ASSUMED = str_replace(STRATA_ASSUMED, '-', '_')) |>
       dplyr::mutate(FULL_STRATA = str_replace(FULL_STRATA, '-', '_'))
 
-    outfile = file.path(save_dir, paste0('discard_est_', species_itis, '_trips', FY,'.fst'))
-
-    fst::write_fst(x = joined_table, path = outfile)
-    #
-    # system(paste("chmod 770", outfile))
-
-    t2 = Sys.time()
-
-    # print(paste('RUNTIME: ', round(difftime(t2, t1, units = "mins"),2), ' MINUTES',  sep = ''))
-
-  }
+  joined_table
 
 }
 

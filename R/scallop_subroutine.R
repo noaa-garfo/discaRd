@@ -7,6 +7,7 @@
 #' @param non_gf_dat data frame containing non-groundfish trips from `CAMS_LANDINGS`. This is loaded from Oracle from a control script.
 #' @param scal_trip_dir Directory to save scallop trip results
 #' @param con ROracle database connection
+#' @param schema optional Oracle schema prefix (e.g., `"CAMS_GARFO"`). Defaults to `NULL` (unqualified).
 #'
 #' @return writes a .fst file for disacrd estimates on scallop trips for species under evaluation. This folder and will be referenced within the groundfish module.
 #' @export
@@ -17,11 +18,14 @@ scallop_subroutine <- function(FY = 2019
                                , scal_gf_species
                                , non_gf_dat = non_gf_dat
                                , scal_trip_dir = file.path(getOption("maps.discardsPath"), "scallop_groundfish")
+                               , schema = NULL
 ){
+
+  tbl_prefix <- if (is.null(schema) || !nzchar(schema)) "" else paste0(schema, ".")
 
   if(!dir.exists(scal_trip_dir)) {
     dir.create(scal_trip_dir, recursive = TRUE)
-    system(paste("chmod 770 -R", scal_trip_dir))
+    if (.Platform$OS.type == "unix") system(paste("chmod 770 -R", scal_trip_dir))
   }
 
   species_itis <- scal_gf_species$ITIS_TSN
@@ -94,7 +98,7 @@ scallop_subroutine <- function(FY = 2019
     # Support table import by species ----
 
     # GEAR TABLE
-    CAMS_GEAR_STRATA = tbl(con, sql('  select * from CFG_GEARCODE_STRATA')) |>
+    CAMS_GEAR_STRATA = tbl(con, sql(paste0('select * from ', tbl_prefix, 'CFG_GEARCODE_STRATA'))) |>
       collect() |>
       dplyr::rename(GEARCODE = SECGEAR_MAPPED) |>
       filter(ITIS_TSN == species_itis) |>  # use strata for the species. It should only be DRS and OTB for scallop trips
@@ -102,7 +106,7 @@ scallop_subroutine <- function(FY = 2019
 
     # Stat areas table
     # unique stat areas for stock ID if needed
-    STOCK_AREAS = tbl(con, sql('select * from CFG_STATAREA_STOCK')) |>
+    STOCK_AREAS = tbl(con, sql(paste0('select * from ', tbl_prefix, 'CFG_STATAREA_STOCK'))) |>
       filter(ITIS_TSN == species_itis) |>
       collect() |>
       group_by(SPECIES_ESTIMATION_REGION, ITIS_TSN) |>
@@ -111,7 +115,7 @@ scallop_subroutine <- function(FY = 2019
       ungroup()
 
     # Mortality table
-    CAMS_DISCARD_MORTALITY_STOCK = tbl(con, sql("select * from CFG_DISCARD_MORTALITY_STOCK"))  |>
+    CAMS_DISCARD_MORTALITY_STOCK = tbl(con, sql(paste0('select * from ', tbl_prefix, 'CFG_DISCARD_MORTALITY_STOCK')))  |>
       collect() |>
       mutate(GEARCODE = CAMS_GEAR_GROUP
              , CAMS_GEAR_GROUP = as.character(CAMS_GEAR_GROUP)) |>
@@ -126,7 +130,7 @@ scallop_subroutine <- function(FY = 2019
       mutate(SPECIES_ESTIMATION_REGION = str_replace(SPECIES_ESTIMATION_REGION, '_', '-'))
 
     # Observer codes to be removed
-    OBS_REMOVE = tbl(con, sql("select * from CFG_OBSERVER_CODES"))  |>
+    OBS_REMOVE = tbl(con, sql(paste0('select * from ', tbl_prefix, 'CFG_OBSERVER_CODES')))  |>
       collect() |>
       filter(ITIS_TSN == species_itis) |>
       distinct(OBS_CODES)
@@ -633,7 +637,7 @@ scallop_subroutine <- function(FY = 2019
 
     fst::write_fst(x = joined_table, path = outfile)
 
-    system(paste("chmod 770 ", outfile))
+    if (.Platform$OS.type == "unix") system(paste("chmod 770 ", outfile))
 
     t2 = Sys.time()
 

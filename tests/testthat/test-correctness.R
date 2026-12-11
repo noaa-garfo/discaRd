@@ -247,4 +247,81 @@ test_that("run_discard returns expected list structure without evaluating c_o_ta
   expect_equal(res$allest$C$RE_mean, 30 / 450, tolerance = 1e-12)
 })
 
+test_that("discard_generic_diagnostic runs end-to-end via shared run_discard_generic_species", {
+  species <- tibble::tibble(
+    ITIS_TSN = "172735",
+    ITIS_NAME = "SUMMER FLOUNDER",
+    RUN_ID = "CALENDAR"
+  )
+  CAMS_GEAR_STRATA <- tibble::tibble(
+    GEARCODE = "050",
+    CAMS_GEAR_GROUP = "050",
+    COMMON_NAME = "SUMMER FLOUNDER",
+    NESPP3 = "120",
+    ESTIMATE_DISCARDS = 1L
+  )
+  STOCK_AREAS <- tibble::tibble(
+    SPECIES_ESTIMATION_REGION = "MA",
+    ITIS_TSN = "172735",
+    AREA = "612"
+  )
+  CAMS_DISCARD_MORTALITY_STOCK <- tibble::tibble(
+    SPECIES_ESTIMATION_REGION = "MA",
+    GEARCODE = "050",
+    CAMS_GEAR_GROUP = "050",
+    DISC_MORT_RATIO = 0.8
+  )
+  OBS_REMOVE <- tibble::tibble(OBS_CODES = "999")
+
+  dates_2022 <- as.POSIXct(paste0("2022-06-", sprintf("%02d", 1:8)), tz = "UTC")
+  dates_2021 <- as.POSIXct(paste0("2021-06-", sprintf("%02d", 1:6)), tz = "UTC")
+
+  all_dat <- tibble::tibble(
+    CAMSID = as.character(1:14),
+    SUBTRIP = rep("1", 14),
+    DOCID = paste0(1:14, "_1"),
+    DATE_TRIP = c(dates_2022, dates_2021),
+    AREA = rep("612", 14),
+    GEARCODE = rep("050", 14),
+    MESH_CAT = rep("LM", 14),
+    TRIPCATEGORY = rep("ALL", 14),
+    ACCESSAREA = rep("OPEN", 14),
+    FED_OR_STATE = rep("FED", 14),
+    COMMON_NAME = rep("SUMMER FLOUNDER", 14),
+    SPECIES_ITIS = rep("172735", 14),
+    NESPP3 = rep("120", 14),
+    SUBTRIP_KALL = rep(1000, 14),
+    OBS_KALL = c(rep(1000, 6), rep(0, 2), rep(1000, 5), 0),
+    LINK1 = c(paste0("010L", 1:6), NA, NA, paste0("010L", 9:13), NA),
+    LINK3_OBS = c(rep(1, 6), NA, NA, rep(1, 5), NA),
+    OFFWATCH_LINK1 = c(rep(0, 6), NA, NA, rep(0, 5), NA),
+    FISHDISP = rep("001", 14),
+    SOURCE = rep("NEFOP", 14),
+    DISCARD = c(rep(50, 6), 0, 0, rep(40, 5), 0),
+    DISCARD_PRORATE = c(rep(50, 6), 0, 0, rep(40, 5), 0),
+    OBS_DISCARD = c(rep(50, 6), 0, 0, rep(40, 5), 0)
+  )
+
+  res <- discard_generic_diagnostic(
+    con = NULL,
+    species = species,
+    FY = 2022,
+    all_dat = all_dat,
+    return_table = TRUE,
+    return_summary = TRUE,
+    CAMS_GEAR_STRATA = CAMS_GEAR_STRATA,
+    STOCK_AREAS = STOCK_AREAS,
+    CAMS_DISCARD_MORTALITY_STOCK = CAMS_DISCARD_MORTALITY_STOCK,
+    OBS_REMOVE = OBS_REMOVE
+  )
+
+  expect_named(res, c("trips_discard", "discard_summary"))
+  expect_equal(nrow(res$trips_discard), 8L)
+  expect_equal(sum(res$trips_discard$DISCARD_SOURCE == "O"), 6L)
+  expect_equal(sum(res$trips_discard$DISCARD_SOURCE == "I"), 2L)
+  expect_equal(res$discard_summary$N[res$discard_summary$DISCARD_SOURCE == "I"], 2L)
+  expect_equal(res$discard_summary$n_f[res$discard_summary$DISCARD_SOURCE == "I"], 6)
+})
+
+
 
