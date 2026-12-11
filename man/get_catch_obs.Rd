@@ -4,7 +4,15 @@
 \alias{get_catch_obs}
 \title{Get Catch OBS data}
 \usage{
-get_catch_obs(con = con_maps, start_year = 2017, end_year = 2022)
+get_catch_obs(
+  con = con_maps,
+  start_year = 2017,
+  end_year = 2022,
+  schema = NULL,
+  mrem_table = NULL,
+  include_itis_tsn = FALSE,
+  include_cams_subtrip = TRUE
+)
 }
 \arguments{
 \item{con}{database connection}
@@ -12,6 +20,14 @@ get_catch_obs(con = con_maps, start_year = 2017, end_year = 2022)
 \item{start_year}{start year (calendar year)}
 
 \item{end_year}{end year (calendar year)}
+
+\item{schema}{optional Oracle schema prefix (e.g., `"CAMS_GARFO"`). Defaults to `NULL` (unqualified).}
+
+\item{mrem_table}{optional precomputed MREM adjustment table; when `NULL`, queries `cams_alloc_gf_mrem`.}
+
+\item{include_itis_tsn}{logical; whether to include a separate `ITIS_TSN` column in addition to `SPECIES_ITIS`.}
+
+\item{include_cams_subtrip}{logical; whether to include `CAMS_SUBTRIP` in the SQL query.}
 }
 \value{
 a list with the elements needed for discard estimation:

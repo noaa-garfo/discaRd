@@ -10,7 +10,9 @@ discard_generic(
   FY = fy,
   all_dat = all_dat,
   save_dir = file.path(getOption("maps.discardsPath"), "calendar"),
-  run_parallel = FALSE
+  run_parallel = FALSE,
+  cfg_tables = NULL,
+  type_run = NULL
 )
 }
 \arguments{
@@ -25,6 +27,10 @@ discard_generic(
 \item{save_dir}{Directory to save (and load saved) results}
 
 \item{run_parallel}{option to run species discard calculations in parallel}
+
+\item{cfg_tables}{optional preloaded list of `CAMS_GEAR_STRATA`, `STOCK_AREAS`, `CAMS_DISCARD_MORTALITY_STOCK`, `OBS_REMOVE`.}
+
+\item{type_run}{optional run environment (`"preprod"` or `"prod"`); when `NULL`, reads `configRun.toml` if present.}
 }
 \value{
 nothing currently, writes out to fst files (add oracle?)

@@ -10,7 +10,8 @@ scallop_subroutine(
   con = con_maps,
   scal_gf_species,
   non_gf_dat = non_gf_dat,
-  scal_trip_dir = file.path(getOption("maps.discardsPath"), "scallop_groundfish")
+  scal_trip_dir = file.path(getOption("maps.discardsPath"), "scallop_groundfish"),
+  schema = NULL
 )
 }
 \arguments{
@@ -23,6 +24,8 @@ scallop_subroutine(
 \item{non_gf_dat}{data frame containing non-groundfish trips from `CAMS_LANDINGS`. This is loaded from Oracle from a control script.}
 
 \item{scal_trip_dir}{Directory to save scallop trip results}
+
+\item{schema}{optional Oracle schema prefix (e.g., `"CAMS_GARFO"`). Defaults to `NULL` (unqualified).}
 }
 \value{
 writes a .fst file for disacrd estimates on scallop trips for species under evaluation. This folder and will be referenced within the groundfish module.

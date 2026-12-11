@@ -7,21 +7,27 @@ Author: Benjamin Galuardi, Daniel Linden, Brant McAfee, Daniel J. Hocking, Krist
 Maintainer: Benjamin Galuardi <benjamin.galuardi@noaa.gov>
 Description: functions for calculating Cochran bycatch estimator and CV. Version 2.0 has functionality to run within Catch Accounting and Monitoring System (CAMS)
 License: GPL-3
-Depends:
+Imports:
 	dplyr,
 	tidyr,
-	scales,
+	tibble,
 	lubridate,
-	xtable,
-	DT,
 	foreach,
 	doParallel,
 	parallel,
 	ROracle,
+	DBI,
 	stringr,
 	fst,
-	glue
+	rlang,
+	here,
+	configr,
+	logr
 Suggests:
+    scales,
+    xtable,
+    DT,
+    glue,
     tree,
     reshape2,
     rpart,
@@ -33,6 +39,6 @@ NeedsCompilation: no
 ByteCompile: yes
 Encoding: UTF-8
 LazyData: FALSE
-RoxygenNote: 7.3.2
 VignetteBuilder: knitr
 Config/testthat/edition: 3
+Config/roxygen2/version: 8.1.0

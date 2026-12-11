@@ -8,6 +8,8 @@
 #' @param gf_trips_only Flag if user only wants to run groundfish trips (e.g. for quota monitoring)
 #' @param save_dir Directory to save (and load saved) results
 #' @param run_parallel option to run species discard calculations in parallel
+#' @param cfg_tables optional preloaded list of `CAMS_GEAR_STRATA`, `STOCK_AREAS`, `CAMS_DISCARD_MORTALITY_STOCK`, `OBS_REMOVE`, and `em_tab`.
+#' @param type_run optional run environment (`"preprod"` or `"prod"`); when `NULL`, reads `configRun.toml` if present.
 #'
 #' @return nothing currently, writes out to fst files (add oracle?)
 #'@author Benjamin Galuardi
@@ -21,10 +23,14 @@ discard_groundfish <- function(con
                                , gf_trips_only = F
                                , save_dir = file.path(getOption("maps.discardsPath"), "groundfish")
                                , run_parallel = FALSE
+                               , cfg_tables = NULL
+                               , type_run = NULL
 ) {
 
-  config_run <- configr::read.config(file = here::here("configRun.toml"))
-  pw <- as.character(config_run$pw)
+  if (is.null(type_run)) {
+    cfg_path <- here::here("configRun.toml")
+    type_run <- if (file.exists(cfg_path)) configr::read.config(file = cfg_path)$load$type_run else "prod"
+  }
 
   if(!dir.exists(save_dir)) {
     dir.create(save_dir, recursive = TRUE)
@@ -53,95 +59,44 @@ discard_groundfish <- function(con
   fishdisp_exclude = c(39,90,98) |>
     stringr::str_pad(3, side = 'left', pad = 0)
 
+  if (is.null(cfg_tables)) {
+    cfg_tables <- load_cfg_tables(con, include_em = TRUE)
+  }
+  species_cfg <- lapply(species$ITIS_TSN, function(sp) prepare_species_cfg(cfg_tables, sp))
+
   # add a second SECTORID for Common pool/all others
 
   `%op%` <- if (run_parallel) `%dopar%` else `%do%`
 
-  ncores <- dplyr::case_when(
-    config_run$load$type_run == "preprod" ~ min(length(unique(species$ITIS_TSN)), 5, parallel::detectCores() -1),
-    TRUE ~ min(length(unique(species$ITIS_TSN)), 13, parallel::detectCores() -1)
-  )
-
-  cl <- makePSOCKcluster(ncores)
-  registerDoParallel(cl, cores = ncores)
+  if (isTRUE(run_parallel)) {
+    ncores <- dplyr::case_when(
+      identical(type_run, "preprod") ~ min(length(unique(species$ITIS_TSN)), 5, max(1L, parallel::detectCores() - 1L)),
+      TRUE ~ min(length(unique(species$ITIS_TSN)), 13, max(1L, parallel::detectCores() - 1L))
+    )
+    cl <- parallel::makePSOCKcluster(ncores)
+    doParallel::registerDoParallel(cl, cores = ncores)
+  } else {
+    foreach::registerDoSEQ()
+  }
 
   tryCatch({
-    foreach(
+    foreach::foreach(
       i = seq_along(species$ITIS_TSN),
-      .export = c("pw", "database"),
-      .noexport = "con",
-      .packages = c("discaRd", "dplyr", "MAPS", "DBI", "ROracle", "apsdFuns", "keyring", "fst")
+      .noexport = c("con", "cfg_tables"),
+      .packages = c("discaRd", "dplyr", "fst")
     ) %op% {
-
-      options(keyring_file_lock_timeout = 100000)
-
-      # keyring unlock
-      if(!exists("pw")) {
-        con_run <- configr::read.config(file = here::here("configRun.toml"))
-        pw <- con_run$pw
-      }
-
-      keyring::keyring_unlock(keyring = 'apsd', password = pw)
-
-      con <- apsdFuns::roracle_login(key_name = 'apsd', key_service = database, schema = 'maps')
-      on.exit(DBI::dbDisconnect(con), add = TRUE)
 
       t1 = Sys.time()
 
       logr::log_print(paste0('Running ', species$ITIS_NAME[i], ' for Fishing Year ', FY))
 
       species_itis = species$ITIS_TSN[i]
+      sp_cfg = species_cfg[[i]]
 
       # flag allocated vs non-allocated ----
       # Halibut, Ocean Put, Woffish, Winodwpane are unallocated.
 
       allocated = ifelse(species_itis %in% c(172933, 630979, 171341, 172746), F, T)
-
-      # Support table import by species ----
-
-      # GEAR TABLE
-      CAMS_GEAR_STRATA = ROracle::dbGetQuery(con, 'select * from CFG_GEARCODE_STRATA') |>
-        dplyr::rename(GEARCODE = SECGEAR_MAPPED) |>
-        dplyr::filter(ITIS_TSN == species_itis) |>
-        dplyr::select(-NESPP3, -ITIS_TSN)
-
-      # Stat areas table
-      # unique stat areas for stock ID if needed
-      STOCK_AREAS = ROracle::dbGetQuery(con, 'select * from CFG_STATAREA_STOCK') |>
-        dplyr::filter(ITIS_TSN == species_itis) |>
-        group_by(SPECIES_ESTIMATION_REGION, ITIS_TSN) |>
-        distinct(AREA) |>
-        mutate(AREA = as.character(AREA)) |>
-        ungroup()
-
-      # Mortality table
-      # TODO: This can become MAPS:::cfg_discard_mortality_stock once added to the config load
-      CAMS_DISCARD_MORTALITY_STOCK = ROracle::dbGetQuery(con, "select * from CFG_DISCARD_MORTALITY_STOCK") |>
-        mutate(GEARCODE = CAMS_GEAR_GROUP
-               , CAMS_GEAR_GROUP = as.character(CAMS_GEAR_GROUP)) |>
-        dplyr::filter(ITIS_TSN == species_itis) |>
-        dplyr::select(-ITIS_TSN)
-
-      # Observer codes to be removed
-      OBS_REMOVE = ROracle::dbGetQuery(con, "select * from CFG_OBSERVER_CODES") |>
-        dplyr::filter(ITIS_TSN == species_itis) |>
-        distinct(OBS_CODES)
-
-      # TODO: Convert these logr::log_print() statements to logr file write outs
-      logr::log_print(paste0('Adding EM values for ', species$ITIS_NAME[i], ' Groundfish Trips ', FY))
-
-      em_tab = ROracle::dbGetQuery(conn = con, statement = "
-  			 select  ITIS_TSN as SPECIES_ITIS_EVAL
-  			 , EM_COMPARISON
-  			 , EM_DISCARD
-  			 , DELTA_DISCARD
-  			 , NMFS_DISCARD
-  			 , NMFS_DISCARD_SOURCE
-  			 , VTRSERNO
-  			 from
-  			 CAMS_GF_EM_DELTA_VTR_DISCARD
-  			 ") |>
-        as_tibble()
 
       emjoin <- run_discard_gf_species(
         species_itis = species_itis,
@@ -149,11 +104,11 @@ discard_groundfish <- function(con
         FY = FY,
         FY_TYPE = FY_TYPE,
         gf_dat = gf_dat,
-        CAMS_GEAR_STRATA = CAMS_GEAR_STRATA,
-        STOCK_AREAS = STOCK_AREAS,
-        CAMS_DISCARD_MORTALITY_STOCK = CAMS_DISCARD_MORTALITY_STOCK,
-        OBS_REMOVE = OBS_REMOVE,
-        em_tab = em_tab,
+        CAMS_GEAR_STRATA = sp_cfg$CAMS_GEAR_STRATA,
+        STOCK_AREAS = sp_cfg$STOCK_AREAS,
+        CAMS_DISCARD_MORTALITY_STOCK = sp_cfg$CAMS_DISCARD_MORTALITY_STOCK,
+        OBS_REMOVE = sp_cfg$OBS_REMOVE,
+        em_tab = sp_cfg$em_tab,
         stratvars = stratvars,
         fishdisp_exclude = fishdisp_exclude,
         allocated = allocated
@@ -171,7 +126,7 @@ discard_groundfish <- function(con
 
     }
   }, finally = {
-    parallel::stopCluster(cl)
+    if (isTRUE(run_parallel)) parallel::stopCluster(cl)
     if (exists("unregister", mode = "function")) unregister() else foreach::registerDoSEQ()
   })
 
@@ -202,64 +157,30 @@ discard_groundfish <- function(con
                         , 'TRIPCATEGORY'
                         , 'ACCESSAREA')
 
-    ncores <- dplyr::case_when(
-      config_run$load$type_run == "preprod" ~ min(length(unique(species$ITIS_TSN)), 3, parallel::detectCores() -1),
-      TRUE ~ min(length(unique(species$ITIS_TSN)), 13, parallel::detectCores() -1)
-    )
-
-    cl2 <- makeCluster(ncores)
-    registerDoParallel(cl2, cores = ncores)
+    if (isTRUE(run_parallel)) {
+      ncores <- dplyr::case_when(
+        identical(type_run, "preprod") ~ min(length(unique(species$ITIS_TSN)), 3, max(1L, parallel::detectCores() - 1L)),
+        TRUE ~ min(length(unique(species$ITIS_TSN)), 13, max(1L, parallel::detectCores() - 1L))
+      )
+      cl2 <- parallel::makeCluster(ncores)
+      doParallel::registerDoParallel(cl2, cores = ncores)
+    } else {
+      foreach::registerDoSEQ()
+    }
 
     tryCatch({
-      foreach(
+      foreach::foreach(
         i = seq_along(species$ITIS_TSN),
-        .export = c("pw", "database"),
-        .noexport = "con",
-        .packages = c("discaRd", "dplyr", "MAPS", "DBI", "ROracle", "apsdFuns", "keyring", "fst")
+        .noexport = c("con", "cfg_tables"),
+        .packages = c("discaRd", "dplyr", "fst")
       ) %op% {
-
-        if(!exists("pw")) {
-          con_run <- configr::read.config(file = here::here("configRun.toml"))
-          pw <- con_run$pw
-        }
-
-        options(keyring_file_lock_timeout = 100000)
-        keyring::keyring_unlock(keyring = 'apsd', password = pw)
-        con <- apsdFuns::roracle_login(key_name = 'apsd', key_service = database, schema = 'maps')
-        on.exit(DBI::dbDisconnect(con), add = TRUE)
 
         t1 = Sys.time()
 
         logr::log_print(paste0('Running non-groundfish trips for ', species$ITIS_NAME[i], ' Fishing Year ', FY))
 
         species_itis = species$ITIS_TSN[i]
-
-        # GEAR TABLE
-        CAMS_GEAR_STRATA = ROracle::dbGetQuery(con, 'select * from CFG_GEARCODE_STRATA') |>
-          dplyr::rename(GEARCODE = SECGEAR_MAPPED) |>
-          dplyr::filter(ITIS_TSN == species_itis) |>
-          dplyr::select(-NESPP3, -ITIS_TSN)
-
-        # Stat areas table
-        STOCK_AREAS = ROracle::dbGetQuery(con, 'select * from CFG_STATAREA_STOCK') |>
-          dplyr::filter(ITIS_TSN == species_itis) |>
-          group_by(SPECIES_ESTIMATION_REGION, ITIS_TSN) |>
-          distinct(AREA) |>
-          mutate(AREA = as.character(AREA)
-                 , SPECIES_ESTIMATION_REGION = SPECIES_ESTIMATION_REGION) |>
-          ungroup()
-
-        # Mortality table
-        CAMS_DISCARD_MORTALITY_STOCK = ROracle::dbGetQuery(con, "select * from CFG_DISCARD_MORTALITY_STOCK") |>
-          mutate(GEARCODE = CAMS_GEAR_GROUP
-                 , CAMS_GEAR_GROUP = as.character(CAMS_GEAR_GROUP)) |>
-          dplyr::filter(ITIS_TSN == species_itis) |>
-          dplyr::select(-ITIS_TSN)
-
-        # Observer codes to be removed
-        OBS_REMOVE = ROracle::dbGetQuery(con, "select * from CFG_OBSERVER_CODES") |>
-          dplyr::filter(ITIS_TSN == species_itis) |>
-          distinct(OBS_CODES)
+        sp_cfg = species_cfg[[i]]
 
         joined_table <- run_discard_nongf_species(
           species_itis = species_itis,
@@ -267,10 +188,10 @@ discard_groundfish <- function(con
           FY = FY,
           FY_TYPE = FY_TYPE,
           non_gf_dat = non_gf_dat,
-          CAMS_GEAR_STRATA = CAMS_GEAR_STRATA,
-          STOCK_AREAS = STOCK_AREAS,
-          CAMS_DISCARD_MORTALITY_STOCK = CAMS_DISCARD_MORTALITY_STOCK,
-          OBS_REMOVE = OBS_REMOVE,
+          CAMS_GEAR_STRATA = sp_cfg$CAMS_GEAR_STRATA,
+          STOCK_AREAS = sp_cfg$STOCK_AREAS,
+          CAMS_DISCARD_MORTALITY_STOCK = sp_cfg$CAMS_DISCARD_MORTALITY_STOCK,
+          OBS_REMOVE = sp_cfg$OBS_REMOVE,
           stratvars_nongf = stratvars_nongf,
           fishdisp_exclude = fishdisp_exclude
         )
@@ -287,7 +208,7 @@ discard_groundfish <- function(con
 
       }
     }, finally = {
-      parallel::stopCluster(cl2)
+      if (isTRUE(run_parallel)) parallel::stopCluster(cl2)
       if (exists("unregister", mode = "function")) unregister() else foreach::registerDoSEQ()
     })
 
@@ -298,10 +219,13 @@ discard_groundfish <- function(con
     scal_gf_species = species |>
       dplyr::filter(ITIS_TSN %in% c('172909', '172746'))
 
-    con <- apsdFuns::roracle_login(key_name = 'apsd', key_service = database, schema = 'maps')
-    on.exit(DBI::dbDisconnect(con), add = TRUE)
+    if (nrow(scal_gf_species) > 0) {
+      if (is.null(con) && exists("database")) {
+        con <- apsdFuns::roracle_login(key_name = 'apsd', key_service = database, schema = 'maps')
+        on.exit(DBI::dbDisconnect(con), add = TRUE)
+      }
 
-    for(i in seq_along(scal_gf_species$ITIS_TSN)){
+      for(i in seq_along(scal_gf_species$ITIS_TSN)){
 
       scallop_subroutine(FY = FY
                          , con = con
@@ -369,6 +293,7 @@ discard_groundfish <- function(con
       logr::log_print(paste('Scallop subsitution took: ', round(difftime(end_time, start_time, units = "mins"),2), ' MINUTES',  sep = ''))
 
     }
+    }
 
   }
   if (.Platform$OS.type == "unix") system(paste("chmod 770 -R", save_dir))
@@ -390,10 +315,6 @@ run_discard_gf_species <- function(species_itis,
                                    fishdisp_exclude,
                                    allocated = !(species_itis %in% c(172933, 630979, 171341, 172746))) {
 
-  gf_dat <- gf_dat |>
-    dplyr::mutate(OBS_DISCARD = dplyr::case_when(SPECIES_ITIS == species_itis ~ DISCARD_PRORATE,
-                                                 TRUE ~ 0))
-
   STOCK_AREAS <- STOCK_AREAS |>
     dplyr::mutate(SPECIES_ESTIMATION_REGION = str_replace(SPECIES_ESTIMATION_REGION, '_', '-')) |>
     dplyr::mutate(SPECIES_ESTIMATION_REGION = str_replace(SPECIES_ESTIMATION_REGION, '_', '-'))
@@ -401,34 +322,29 @@ run_discard_gf_species <- function(species_itis,
   CAMS_DISCARD_MORTALITY_STOCK <- CAMS_DISCARD_MORTALITY_STOCK |>
     dplyr::mutate(SPECIES_ESTIMATION_REGION = str_replace(SPECIES_ESTIMATION_REGION, '_', '-'))
 
-  ddat_focal <- gf_dat |>
-    dplyr::filter(GF_YEAR == FY) |>
+  ddat_2yr_prep <- gf_dat |>
+    dplyr::filter(GF_YEAR %in% c(FY, FY - 1)) |>
     dplyr::filter(AREA %in% STOCK_AREAS$AREA) |>
-    dplyr::mutate(FY_TYPE = FY_TYPE, FY = FY, LIVE_POUNDS = SUBTRIP_KALL, SEADAYS = 0) |>
+    dplyr::mutate(
+      OBS_DISCARD = dplyr::case_when(SPECIES_ITIS == species_itis ~ DISCARD_PRORATE, TRUE ~ 0),
+      FY_TYPE = FY_TYPE,
+      FY = FY,
+      LIVE_POUNDS = SUBTRIP_KALL,
+      SEADAYS = 0
+    ) |>
     dplyr::left_join(y = STOCK_AREAS, by = 'AREA') |>
     dplyr::left_join(y = CAMS_GEAR_STRATA, by = 'GEARCODE') |>
     dplyr::left_join(y = CAMS_DISCARD_MORTALITY_STOCK, by = c('SPECIES_ESTIMATION_REGION', 'CAMS_GEAR_GROUP')) |>
-    dplyr::select(-GEARCODE.y, -COMMON_NAME.y, -NESPP3.y) |>
-    dplyr::rename(GEARCODE = 'GEARCODE.x', COMMON_NAME = COMMON_NAME.x, NESPP3 = NESPP3.x) |>
-    dplyr::rename(dplyr::any_of(c(DOCID = "DOCID.x"))) |>
+    dplyr::select(-dplyr::any_of(c("GEARCODE.y", "COMMON_NAME.y", "NESPP3.y"))) |>
+    dplyr::rename(dplyr::any_of(c(GEARCODE = "GEARCODE.x", COMMON_NAME = "COMMON_NAME.x", NESPP3 = "NESPP3.x", DOCID = "DOCID.x"))) |>
     dplyr::relocate('COMMON_NAME', 'SPECIES_ITIS', 'NESPP3', 'SPECIES_ESTIMATION_REGION', 'CAMS_GEAR_GROUP', 'DISC_MORT_RATIO') |>
     discaRd::assign_strata(stratvars = stratvars)
 
-  ddat_prev <- gf_dat |>
-    dplyr::filter(GF_YEAR == FY - 1) |>
-    dplyr::filter(AREA %in% STOCK_AREAS$AREA) |>
-    dplyr::mutate(FY_TYPE = FY_TYPE, FY = FY, LIVE_POUNDS = SUBTRIP_KALL, SEADAYS = 0) |>
-    dplyr::left_join(y = STOCK_AREAS, by = 'AREA') |>
-    dplyr::left_join(y = CAMS_GEAR_STRATA, by = 'GEARCODE') |>
-    dplyr::left_join(y = CAMS_DISCARD_MORTALITY_STOCK, by = c('SPECIES_ESTIMATION_REGION', 'CAMS_GEAR_GROUP')) |>
-    dplyr::select(-GEARCODE.y, -COMMON_NAME.y, -NESPP3.y) |>
-    dplyr::rename(GEARCODE = 'GEARCODE.x', COMMON_NAME = COMMON_NAME.x, NESPP3 = NESPP3.x) |>
-    dplyr::rename(dplyr::any_of(c(DOCID = "DOCID.x"))) |>
-    dplyr::relocate('COMMON_NAME', 'SPECIES_ITIS', 'NESPP3', 'SPECIES_ESTIMATION_REGION', 'CAMS_GEAR_GROUP', 'DISC_MORT_RATIO') |>
-    discaRd::assign_strata(stratvars = stratvars)
+  ddat_focal <- ddat_2yr_prep |> dplyr::filter(GF_YEAR == FY)
+  ddat_prev <- ddat_2yr_prep |> dplyr::filter(GF_YEAR == FY - 1)
 
   ddat_focal_gf <- summarise_single_discard_row(data = ddat_focal, itis_tsn = species_itis) |>
-    dplyr::union_all(ddat_focal |> dplyr::filter(is.na(LINK1)))
+    dplyr::bind_rows(ddat_focal |> dplyr::filter(is.na(LINK1)))
 
   bdat_gf <- ddat_focal |>
     dplyr::filter(!is.na(LINK1)) |>
@@ -642,10 +558,6 @@ run_discard_nongf_species <- function(species_itis,
                                       stratvars_nongf,
                                       fishdisp_exclude) {
 
-  non_gf_dat <- non_gf_dat |>
-    dplyr::mutate(OBS_DISCARD = dplyr::case_when(SPECIES_ITIS == species_itis ~ DISCARD_PRORATE,
-                                                 TRUE ~ 0))
-
   STOCK_AREAS <- STOCK_AREAS |>
     dplyr::mutate(SPECIES_ESTIMATION_REGION = str_replace(SPECIES_ESTIMATION_REGION, '_', '-')) |>
     dplyr::mutate(SPECIES_ESTIMATION_REGION = str_replace(SPECIES_ESTIMATION_REGION, '_', '-'))
@@ -653,32 +565,29 @@ run_discard_nongf_species <- function(species_itis,
   CAMS_DISCARD_MORTALITY_STOCK <- CAMS_DISCARD_MORTALITY_STOCK |>
     dplyr::mutate(SPECIES_ESTIMATION_REGION = str_replace(SPECIES_ESTIMATION_REGION, '_', '-'))
 
-  ddat_focal <- non_gf_dat |>
-    dplyr::filter(GF_YEAR == FY) |>
+  ddat_2yr_prep <- non_gf_dat |>
+    dplyr::filter(GF_YEAR %in% c(FY, FY - 1)) |>
     dplyr::filter(AREA %in% STOCK_AREAS$AREA) |>
-    dplyr::mutate(FY_TYPE = FY_TYPE, FY = FY, LIVE_POUNDS = SUBTRIP_KALL, SEADAYS = 0) |>
+    dplyr::mutate(
+      OBS_DISCARD = dplyr::case_when(SPECIES_ITIS == species_itis ~ DISCARD_PRORATE, TRUE ~ 0),
+      FY_TYPE = FY_TYPE,
+      FY = FY,
+      LIVE_POUNDS = SUBTRIP_KALL,
+      SEADAYS = 0
+    ) |>
     dplyr::left_join(y = STOCK_AREAS, by = 'AREA') |>
     dplyr::left_join(y = CAMS_GEAR_STRATA, by = 'GEARCODE') |>
     dplyr::left_join(y = CAMS_DISCARD_MORTALITY_STOCK, by = c('SPECIES_ESTIMATION_REGION', 'CAMS_GEAR_GROUP')) |>
-    dplyr::select(-GEARCODE.y, -COMMON_NAME.y, -NESPP3.y) |>
-    dplyr::rename(GEARCODE = 'GEARCODE.x', COMMON_NAME = COMMON_NAME.x, NESPP3 = NESPP3.x) |>
+    dplyr::select(-dplyr::any_of(c("GEARCODE.y", "COMMON_NAME.y", "NESPP3.y"))) |>
+    dplyr::rename(dplyr::any_of(c(GEARCODE = "GEARCODE.x", COMMON_NAME = "COMMON_NAME.x", NESPP3 = "NESPP3.x"))) |>
     dplyr::relocate('COMMON_NAME', 'SPECIES_ITIS', 'NESPP3', 'SPECIES_ESTIMATION_REGION', 'CAMS_GEAR_GROUP', 'DISC_MORT_RATIO') |>
     discaRd::assign_strata(stratvars = stratvars_nongf)
 
-  ddat_prev <- non_gf_dat |>
-    dplyr::filter(GF_YEAR == FY - 1) |>
-    dplyr::filter(AREA %in% STOCK_AREAS$AREA) |>
-    dplyr::mutate(FY_TYPE = FY_TYPE, FY = FY, LIVE_POUNDS = SUBTRIP_KALL, SEADAYS = 0) |>
-    dplyr::left_join(y = STOCK_AREAS, by = 'AREA') |>
-    dplyr::left_join(y = CAMS_GEAR_STRATA, by = 'GEARCODE') |>
-    dplyr::left_join(y = CAMS_DISCARD_MORTALITY_STOCK, by = c('SPECIES_ESTIMATION_REGION', 'CAMS_GEAR_GROUP')) |>
-    dplyr::select(-GEARCODE.y, -COMMON_NAME.y, -NESPP3.y) |>
-    dplyr::rename(GEARCODE = 'GEARCODE.x', COMMON_NAME = COMMON_NAME.x, NESPP3 = NESPP3.x) |>
-    dplyr::relocate('COMMON_NAME', 'SPECIES_ITIS', 'NESPP3', 'SPECIES_ESTIMATION_REGION', 'CAMS_GEAR_GROUP', 'DISC_MORT_RATIO') |>
-    discaRd::assign_strata(stratvars = stratvars_nongf)
+  ddat_focal <- ddat_2yr_prep |> dplyr::filter(GF_YEAR == FY)
+  ddat_prev <- ddat_2yr_prep |> dplyr::filter(GF_YEAR == FY - 1)
 
   ddat_focal_non_gf <- summarise_single_discard_row(data = ddat_focal, itis_tsn = species_itis) |>
-    dplyr::union_all(ddat_focal |> dplyr::filter(is.na(LINK1)))
+    dplyr::bind_rows(ddat_focal |> dplyr::filter(is.na(LINK1)))
 
   bdat_non_gf <- ddat_focal |>
     dplyr::filter(!is.na(LINK1)) |>
@@ -689,7 +598,7 @@ run_discard_nongf_species <- function(species_itis,
     dplyr::mutate(DISCARD_PRORATE = DISCARD, OBS_AREA = AREA, OBS_HAUL_KALL_TRIP = OBS_KALL, PRORATE = 1)
 
   ddat_prev_non_gf <- summarise_single_discard_row(data = ddat_prev, itis_tsn = species_itis) |>
-    dplyr::union_all(ddat_prev |> dplyr::filter(is.na(LINK1)))
+    dplyr::bind_rows(ddat_prev |> dplyr::filter(is.na(LINK1)))
 
   bdat_prev_non_gf <- ddat_prev |>
     dplyr::filter(!is.na(LINK1)) |>

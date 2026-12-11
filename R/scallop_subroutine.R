@@ -183,7 +183,7 @@ scallop_subroutine <- function(FY = 2019
     # and join to the unobserved trips
 
     ddat_focal_scal = ddat_focal_scal |>
-      union_all(ddat_focal |>
+      dplyr::bind_rows(ddat_focal |>
                   filter(is.na(LINK1))
                 # |>
                 # group_by(VTRSERNO, CAMSID) |>
@@ -213,7 +213,7 @@ scallop_subroutine <- function(FY = 2019
     ddat_prev_scal <- summarise_single_discard_row(data = ddat_prev, itis_tsn = species_itis)
 
     ddat_prev_scal = ddat_prev_scal |>
-      union_all(ddat_prev |>
+      dplyr::bind_rows(ddat_prev |>
                   filter(is.na(LINK1))
                 # |>
                 # group_by(VTRSERNO, CAMSID) |>

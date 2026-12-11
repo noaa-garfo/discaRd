@@ -302,17 +302,19 @@ test_that("discard_generic_diagnostic runs end-to-end via shared run_discard_gen
     OBS_DISCARD = c(rep(50, 6), 0, 0, rep(40, 5), 0)
   )
 
-  res <- discard_generic_diagnostic(
-    con = NULL,
-    species = species,
-    FY = 2022,
-    all_dat = all_dat,
-    return_table = TRUE,
-    return_summary = TRUE,
-    CAMS_GEAR_STRATA = CAMS_GEAR_STRATA,
-    STOCK_AREAS = STOCK_AREAS,
-    CAMS_DISCARD_MORTALITY_STOCK = CAMS_DISCARD_MORTALITY_STOCK,
-    OBS_REMOVE = OBS_REMOVE
+  utils::capture.output(
+    res <- discard_generic_diagnostic(
+      con = NULL,
+      species = species,
+      FY = 2022,
+      all_dat = all_dat,
+      return_table = TRUE,
+      return_summary = TRUE,
+      CAMS_GEAR_STRATA = CAMS_GEAR_STRATA,
+      STOCK_AREAS = STOCK_AREAS,
+      CAMS_DISCARD_MORTALITY_STOCK = CAMS_DISCARD_MORTALITY_STOCK,
+      OBS_REMOVE = OBS_REMOVE
+    )
   )
 
   expect_named(res, c("trips_discard", "discard_summary"))
@@ -322,6 +324,215 @@ test_that("discard_generic_diagnostic runs end-to-end via shared run_discard_gen
   expect_equal(res$discard_summary$N[res$discard_summary$DISCARD_SOURCE == "I"], 2L)
   expect_equal(res$discard_summary$n_f[res$discard_summary$DISCARD_SOURCE == "I"], 6)
 })
+
+test_that("discard_generic parallel and sequential runs produce identical .fst outputs", {
+  skip_if_not_installed("discaRd")
+
+  species <- tibble::tibble(
+    ITIS_TSN = c("172735", "164712"),
+    ITIS_NAME = c("SUMMER FLOUNDER", "ATLANTIC COD"),
+    RUN_ID = c("CALENDAR", "CALENDAR")
+  )
+  cfg_tables <- list(
+    CAMS_GEAR_STRATA = tibble::tibble(
+      ITIS_TSN = c("172735", "164712"),
+      SECGEAR_MAPPED = c("050", "050"),
+      CAMS_GEAR_GROUP = c("050", "050"),
+      COMMON_NAME = c("SUMMER FLOUNDER", "ATLANTIC COD"),
+      NESPP3 = c("120", "081"),
+      ESTIMATE_DISCARDS = c(1L, 1L)
+    ),
+    STOCK_AREAS = tibble::tibble(
+      SPECIES_ESTIMATION_REGION = c("MA", "GOM"),
+      ITIS_TSN = c("172735", "164712"),
+      AREA = c("612", "514")
+    ),
+    CAMS_DISCARD_MORTALITY_STOCK = tibble::tibble(
+      ITIS_TSN = c("172735", "164712"),
+      SPECIES_ESTIMATION_REGION = c("MA", "GOM"),
+      CAMS_GEAR_GROUP = c("050", "050"),
+      DISC_MORT_RATIO = c(0.8, 1.0)
+    ),
+    OBS_REMOVE = tibble::tibble(
+      ITIS_TSN = c("172735", "164712"),
+      OBS_CODES = c("999", "999")
+    )
+  )
+
+  dates_2022 <- as.POSIXct(paste0("2022-06-", sprintf("%02d", 1:8)), tz = "UTC")
+  dates_2021 <- as.POSIXct(paste0("2021-06-", sprintf("%02d", 1:6)), tz = "UTC")
+
+  mk_dat <- function(area, itis, name, nespp3, offset) {
+    tibble::tibble(
+      CAMSID = as.character(offset + 1:14),
+      SUBTRIP = rep("1", 14),
+      DOCID = paste0(offset + 1:14, "_1"),
+      DATE_TRIP = c(dates_2022, dates_2021),
+      AREA = rep(area, 14),
+      GEARCODE = rep("050", 14),
+      MESH_CAT = rep("LM", 14),
+      TRIPCATEGORY = rep("ALL", 14),
+      ACCESSAREA = rep("OPEN", 14),
+      FED_OR_STATE = rep("FED", 14),
+      COMMON_NAME = rep(name, 14),
+      SPECIES_ITIS = rep(itis, 14),
+      NESPP3 = rep(nespp3, 14),
+      SUBTRIP_KALL = rep(1000, 14),
+      OBS_KALL = c(rep(1000, 6), rep(0, 2), rep(1000, 5), 0),
+      LINK1 = c(paste0("010L", offset + 1:6), NA, NA, paste0("010L", offset + 9:13), NA),
+      LINK3_OBS = c(rep(1, 6), NA, NA, rep(1, 5), NA),
+      OFFWATCH_LINK1 = c(rep(0, 6), NA, NA, rep(0, 5), NA),
+      FISHDISP = rep("001", 14),
+      SOURCE = rep("NEFOP", 14),
+      DISCARD = c(rep(50, 6), 0, 0, rep(40, 5), 0),
+      DISCARD_PRORATE = c(rep(50, 6), 0, 0, rep(40, 5), 0),
+      OBS_DISCARD = c(rep(50, 6), 0, 0, rep(40, 5), 0)
+    )
+  }
+
+  all_dat <- dplyr::bind_rows(
+    mk_dat("612", "172735", "SUMMER FLOUNDER", "120", 0L),
+    mk_dat("514", "164712", "ATLANTIC COD", "081", 100L)
+  )
+
+  dir_seq <- tempfile("disc_seq_")
+  dir_par <- tempfile("disc_par_")
+  on.exit(unlink(c(dir_seq, dir_par), recursive = TRUE), add = TRUE)
+
+  discard_generic(
+    con = NULL, species = species, FY = 2022, all_dat = all_dat,
+    save_dir = dir_seq, run_parallel = FALSE, cfg_tables = cfg_tables, type_run = "prod"
+  )
+  discard_generic(
+    con = NULL, species = species, FY = 2022, all_dat = all_dat,
+    save_dir = dir_par, run_parallel = TRUE, cfg_tables = cfg_tables, type_run = "prod"
+  )
+
+  for (sp in species$ITIS_TSN) {
+    f_seq <- fst::read_fst(file.path(dir_seq, paste0("discard_est_", sp, "_trips2022.fst")))
+    f_par <- fst::read_fst(file.path(dir_par, paste0("discard_est_", sp, "_trips2022.fst")))
+    expect_equal(f_par, f_seq)
+  }
+})
+
+test_that("discard_groundfish parallel and sequential runs produce identical .fst outputs", {
+  skip_if_not_installed("discaRd")
+
+  species <- tibble::tibble(
+    ITIS_TSN = c("164712", "164727"),
+    ITIS_NAME = c("ATLANTIC COD", "HADDOCK"),
+    RUN_ID = c("MAY", "MAY")
+  )
+  cfg_tables <- list(
+    CAMS_GEAR_STRATA = tibble::tibble(
+      ITIS_TSN = c("164712", "164727"),
+      SECGEAR_MAPPED = c("050", "050"),
+      CAMS_GEAR_GROUP = c("050", "050"),
+      COMMON_NAME = c("ATLANTIC COD", "HADDOCK"),
+      NESPP3 = c("081", "147"),
+      ESTIMATE_DISCARDS = c(1L, 1L)
+    ),
+    STOCK_AREAS = tibble::tibble(
+      SPECIES_ESTIMATION_REGION = c("GOM", "GOM"),
+      ITIS_TSN = c("164712", "164727"),
+      AREA = c("514", "514")
+    ),
+    CAMS_DISCARD_MORTALITY_STOCK = tibble::tibble(
+      ITIS_TSN = c("164712", "164727"),
+      SPECIES_ESTIMATION_REGION = c("GOM", "GOM"),
+      CAMS_GEAR_GROUP = c("050", "050"),
+      DISC_MORT_RATIO = c(1.0, 1.0)
+    ),
+    OBS_REMOVE = tibble::tibble(
+      ITIS_TSN = c("164712", "164727"),
+      OBS_CODES = c("999", "999")
+    ),
+    em_tab = tibble::tibble(
+      SPECIES_ITIS_EVAL = character(0),
+      EM_COMPARISON = character(0),
+      EM_DISCARD = numeric(0),
+      DELTA_DISCARD = numeric(0),
+      NMFS_DISCARD = numeric(0),
+      NMFS_DISCARD_SOURCE = character(0),
+      VTRSERNO = character(0)
+    )
+  )
+
+  mk_gf <- function(itis, name, nespp3, offset) {
+    tibble::tibble(
+      CAMSID = as.character(offset + 1:14),
+      SUBTRIP = rep("1", 14),
+      DOCID = paste0(offset + 1:14, "_1"),
+      VTRSERNO = paste0("V", offset + 1:14),
+      GF_YEAR = c(rep(2022, 8), rep(2021, 6)),
+      SCAL_YEAR = c(rep(2022, 8), rep(2021, 6)),
+      GF = rep(1, 14),
+      AREA = rep("514", 14),
+      GEARCODE = rep("050", 14),
+      MESH_CAT = rep("LM", 14),
+      SECTID = rep("1", 14),
+      SECTOR_TYPE = rep("SECTOR", 14),
+      EM = rep(NA_character_, 14),
+      REDFISH_EXEMPTION = rep(0, 14),
+      SNE_SMALLMESH_EXEMPTION = rep(0, 14),
+      XLRG_GILLNET_EXEMPTION = rep(0, 14),
+      EXEMPT_7130 = rep(0, 14),
+      TRIPCATEGORY = rep("ALL", 14),
+      ACCESSAREA = rep("OPEN", 14),
+      FED_OR_STATE = rep("FED", 14),
+      COMMON_NAME = rep(name, 14),
+      SPECIES_ITIS = rep(itis, 14),
+      ITIS_TSN = rep(itis, 14),
+      NESPP3 = rep(nespp3, 14),
+      SUBTRIP_KALL = rep(1000, 14),
+      OBS_KALL = c(rep(1000, 6), rep(0, 2), rep(1000, 5), 0),
+      LINK1 = c(paste0("010L", offset + 1:6), NA, NA, paste0("010L", offset + 9:13), NA),
+      LINK3_OBS = c(rep(1, 6), NA, NA, rep(1, 5), NA),
+      OFFWATCH_LINK1 = c(rep(0, 6), NA, NA, rep(0, 5), NA),
+      FISHDISP = rep("001", 14),
+      SOURCE = rep("NEFOP", 14),
+      DISCARD = c(rep(50, 6), 0, 0, rep(40, 5), 0),
+      DISCARD_PRORATE = c(rep(50, 6), 0, 0, rep(40, 5), 0),
+      OBS_DISCARD = c(rep(50, 6), 0, 0, rep(40, 5), 0)
+    )
+  }
+
+  gf_dat <- dplyr::bind_rows(
+    mk_gf("164712", "ATLANTIC COD", "081", 0L),
+    mk_gf("164727", "HADDOCK", "147", 100L)
+  )
+  non_gf_dat <- gf_dat |> dplyr::mutate(GF = 0, CAMSID = paste0("NG_", CAMSID), DOCID = paste0("NG_", DOCID))
+
+  dir_seq <- tempfile("gf_seq_")
+  dir_par <- tempfile("gf_par_")
+  on.exit(unlink(c(dir_seq, dir_par), recursive = TRUE), add = TRUE)
+
+  utils::capture.output(
+    discard_groundfish(
+      con = NULL, species = species, FY = 2022, gf_dat = gf_dat, non_gf_dat = non_gf_dat,
+      gf_trips_only = FALSE, save_dir = dir_seq, run_parallel = FALSE,
+      cfg_tables = cfg_tables, type_run = "prod"
+    )
+  )
+  utils::capture.output(
+    discard_groundfish(
+      con = NULL, species = species, FY = 2022, gf_dat = gf_dat, non_gf_dat = non_gf_dat,
+      gf_trips_only = FALSE, save_dir = dir_par, run_parallel = TRUE,
+      cfg_tables = cfg_tables, type_run = "prod"
+    )
+  )
+
+  for (sp in species$ITIS_TSN) {
+    gf_seq <- fst::read_fst(file.path(dir_seq, paste0("discard_est_", sp, "_gftrips_only2022.fst")))
+    gf_par <- fst::read_fst(file.path(dir_par, paste0("discard_est_", sp, "_gftrips_only2022.fst")))
+    expect_equal(gf_par, gf_seq)
+
+    ng_seq <- fst::read_fst(file.path(dir_seq, paste0("discard_est_", sp, "_non_gftrips2022.fst")))
+    ng_par <- fst::read_fst(file.path(dir_par, paste0("discard_est_", sp, "_non_gftrips2022.fst")))
+    expect_equal(ng_par, ng_seq)
+  }
+})
+
 
 
 

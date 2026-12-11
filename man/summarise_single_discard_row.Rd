@@ -7,17 +7,14 @@
 summarise_single_discard_row(data, itis_tsn)
 }
 \arguments{
-\item{itis_tsn}{focal species itis code}
+\item{data}{dataframe to summarise}
 
-\item{ddat_focal}{dataframe to summarise}
+\item{itis_tsn}{focal species itis code (numeric or character)}
 }
 \value{
-ddat_focal dataframe
+ddat_focal dataframe collapsed to one row per group with summed discards
 }
 \description{
-Reduce the ddat_focal dataframe for inputting into discards to one row per species-subtrip-link1
-}
-\details{
 Reduce the ddat_focal dataframe for inputting into discards to one row per species-subtrip-link1
 }
 \author{

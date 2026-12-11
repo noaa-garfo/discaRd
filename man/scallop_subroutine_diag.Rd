@@ -2,8 +2,7 @@
 % Please edit documentation in R/scallop_subroutine_diag.R
 \name{scallop_subroutine_diag}
 \alias{scallop_subroutine_diag}
-\title{Groundfish discards on scallop trips
-This function oeprates identically to otehr discard modules but is only relevant for scallop trips, and is predicated on what groundfish fishing year is under evaluation.}
+\title{Groundfish discards on scallop trips (Diagnostic wrapper)}
 \usage{
 scallop_subroutine_diag(
   FY = 2019,
@@ -15,23 +14,22 @@ scallop_subroutine_diag(
 )
 }
 \arguments{
-\item{FY}{Groundfish Fishing year under evaluation. This value determines which scallop fishing years are run}
+\item{FY}{Groundfish Fishing year under evaluation.}
 
-\item{con}{ROracle database connection}
+\item{con}{ROracle database connection.}
 
-\item{scal_gf_species}{data frame, single row, that has species_itis and common name of groundfish under evaluation (e.g. yellowtail and windowpane flounder)}
+\item{test_schema}{Oracle schema prefix (default `"CAMS_GARFO"`).}
 
-\item{non_gf_dat}{data frame containing non-groundfish trips from `CAMS_LANDINGS`. This is loaded from Oracle from a control script.}
+\item{scal_gf_species}{data frame, single row, of groundfish species under evaluation.}
 
-\item{scal_trip_dir}{Directory to save scallop trip results}
+\item{non_gf_dat}{data frame containing non-groundfish trips.}
+
+\item{scal_trip_dir}{Directory to save scallop trip `.fst` results.}
 }
 \value{
-writes a .fst file for disacrd estimates on scallop trips for species under evaluation. This folder and will be referenced within the groundfish module.
+writes a `.fst` file for discard estimates on scallop trips.
 }
 \description{
-Groundfish discards on scallop trips
-This function oeprates identically to otehr discard modules but is only relevant for scallop trips, and is predicated on what groundfish fishing year is under evaluation.
-}
-\author{
-Ben Galuardi
+Thin wrapper around \code{\link{scallop_subroutine}} that defaults
+\code{schema = test_schema} (e.g. `"CAMS_GARFO"`) for diagnostic runs.
 }

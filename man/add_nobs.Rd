@@ -8,9 +8,6 @@ add number of observed subtrips according to the `DISCARD_SOURCE` used
 \usage{
 add_nobs(joined_table)
 }
-\arguments{
-\item{joined_table}{}
-}
 \value{
 dataframe from input with additional columns for n_USED and N_USED
 }

@@ -2,13 +2,14 @@
 % Please edit documentation in R/get_catch_obs_diag.R
 \name{get_catch_obs_diag}
 \alias{get_catch_obs_diag}
-\title{Get Catch OBS data}
+\title{Get Catch OBS data (Diagnostic wrapper)}
 \usage{
 get_catch_obs_diag(
   con = con_maps,
   start_year = 2017,
   end_year = 2022,
-  mrem_table = mrem_table
+  mrem_table = NULL,
+  schema = "CAMS_GARFO"
 )
 }
 \arguments{
@@ -18,24 +19,14 @@ get_catch_obs_diag(
 
 \item{end_year}{end year (calendar year)}
 
-\item{mrem_table}{table of MREM KALL adjustment. If working from NEFSC, this must be created by the NEFSC user}
+\item{mrem_table}{table of MREM KALL adjustment. If working from NEFSC, this must be created via \code{\link{make_mrem_table}}.}
+
+\item{schema}{Oracle schema prefix (default `"CAMS_GARFO"`).}
 }
 \value{
-a list with the elements needed for discard estimation:
-* gf_dat : a data frame of groundfish only trips. This is used only in \link{discard_groundfish.R}
-* non_gf_dat : data frame of only non groundfish trips
-* all_dat : data frame of all trips
+a list with `gf_dat`, `non_gf_dat`, and `all_dat`
 }
 \description{
-Get Catch OBS data
-}
-\examples{
-# Main example
-dat = get_catch_obs(con_maps, 2021, 2022)
-gf_dat = dat$gf_dat
-non_gf_dat = dat$non_gf_dat
-all_dat = dat$all_dat
-rm(dat)
-gc()
-
+Thin wrapper around \code{\link{get_catch_obs}} defaulting \code{schema = "CAMS_GARFO"}
+for diagnostic runs using a precomputed \code{mrem_table}.
 }
