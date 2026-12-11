@@ -165,7 +165,7 @@ discard_generic_diagnostic <- function(con = con_maps
 	# Begin loop
 
 
-	for(i in 1:length(species$ITIS_TSN)){
+	for(i in seq_along(species$ITIS_TSN)){
 
 		t1 = Sys.time()
 

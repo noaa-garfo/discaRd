@@ -17,8 +17,6 @@ make_bdat_focal <- function(bdat
 														, species_itis = '164712' #cod
 														, stratvars = c('GEARTYPE','meshgroup','region','halfofyear')){
 
-	require(rlang)
-
 	stratvars = toupper(stratvars)
 
 

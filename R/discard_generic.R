@@ -58,10 +58,14 @@ discard_generic <- function(con = con_maps
   )
 
   cl3 <- makePSOCKcluster(ncores, outfile = "")
+  on.exit({
+    parallel::stopCluster(cl3)
+    if (exists("unregister", mode = "function")) unregister() else foreach::registerDoSEQ()
+  }, add = TRUE)
   registerDoParallel(cl3, cores = ncores)
 
   foreach(
-    i = 1:length(species$ITIS_TSN),
+    i = seq_along(species$ITIS_TSN),
     .export = c("pw", "database"),
     .noexport = "con",
     .packages = c("discaRd", "dplyr", "MAPS", "DBI", "ROracle", "apsdFuns", "keyring", "fst")
@@ -79,6 +83,7 @@ discard_generic <- function(con = con_maps
 
     keyring::keyring_unlock(keyring = 'apsd', password = pw)
     con <- apsdFuns::roracle_login(key_name = 'apsd', key_service = database, schema = 'maps')
+    on.exit(DBI::dbDisconnect(con), add = TRUE)
 
     species_itis <- as.character(species$ITIS_TSN[i])
     species_itis_srce = as.character(as.numeric(species$ITIS_TSN[i]))
@@ -696,12 +701,7 @@ discard_generic <- function(con = con_maps
 
     # print(paste('RUNTIME: ', round(difftime(t2, t1, units = "mins"),2), ' MINUTES',  sep = ''))
 
-    DBI::dbDisconnect(con)
-
   }
-
-  stopCluster(cl3)
-  unregister()
 
 }
 

@@ -1,0 +1,154 @@
+test_that("add_nobs reaches fallback branch for DISCARD_SOURCE == 'A' and handles empty sidx", {
+  df_a <- tibble::tibble(
+    CAMSID = c("1", "2", "3"),
+    SUBTRIP = c("1", "1", "1"),
+    LINK1 = c(NA_character_, NA_character_, NA_character_),
+    DISCARD_SOURCE = c("A", "A", "GM"),
+    STRATA_USED = c("A_COL", "A_COL", "A_COL"),
+    A_COL = c("S1", "S1", "S1"),
+    FULL_STRATA = c("F", "F", "F"),
+    n_obs_trips_f = c(1L, 1L, 1L),
+    n_obs_trips_p = c(2L, 2L, 2L),
+    n_obs_trips_f_a = c(6L, 3L, 2L),
+    n_obs_trips_p_a = c(4L, 5L, 5L),
+    n_B = c(0L, 0L, 0L)
+  )
+
+  res_a <- add_nobs(df_a)
+  expect_equal(res_a$n_USED, c(6L, 8L, 7L))
+  expect_equal(res_a$N_USED, c(3L, 3L, 3L))
+
+  df_obs_only <- df_a
+  df_obs_only$DISCARD_SOURCE <- "O"
+  df_obs_only$LINK1 <- c("L1", "L2", "L3")
+  df_obs_only$STRATA_USED <- ""
+  res_obs <- add_nobs(df_obs_only)
+  expect_equal(nrow(res_obs), 3L)
+  expect_true(all(is.na(res_obs$N_USED)))
+})
+
+test_that("make_strata_desc handles empty and mixed STRATA_USED", {
+  df_empty <- tibble::tibble(
+    STRATA_USED = c("", NA_character_),
+    A = c("A1", "A2"),
+    B = c("B1", "B2")
+  )
+
+  res_keep <- make_strata_desc(df_empty, remove = FALSE)
+  expect_equal(nrow(res_keep), 2L)
+  expect_true("STRATA_USED_DESC" %in% names(res_keep))
+
+  res_drop <- make_strata_desc(df_empty, remove = TRUE)
+  expect_equal(nrow(res_drop), 0L)
+  expect_true("STRATA_USED_DESC" %in% names(res_drop))
+
+  df_mixed <- tibble::tibble(
+    STRATA_USED = c("A", "A;B", ""),
+    A = c("A1", "A2", "A3"),
+    B = c("B1", "B2", "B3")
+  )
+  res_mixed <- make_strata_desc(df_mixed, remove = FALSE)
+  expect_equal(nrow(res_mixed), 3L)
+  expect_setequal(res_mixed$STRATA_USED_DESC, c("A1", "A2;B2", NA_character_))
+})
+
+test_that("unite_by_source does not leave rowwise grouping and handles empty strata", {
+  df <- tibble::tibble(
+    STRATA_USED = c("A;B", "A;B"),
+    A = c("X", "Y"),
+    B = c("1", "2")
+  )
+  res <- unite_by_source(df)
+  expect_false(inherits(res, "rowwise_df"))
+  expect_equal(res$STRATA_USED_DESC, c("X;1", "Y;2"))
+
+  df_blank <- tibble::tibble(STRATA_USED = c("", ""), A = c("X", "Y"))
+  res_blank <- unite_by_source(df_blank)
+  expect_equal(res_blank$STRATA_USED_DESC, c("", ""))
+})
+
+test_that("assign_strata handles single, multi, and NA columns without eval(parse)", {
+  df <- tibble::tibble(GEAR = c("050", "050"), MESH = c("LM", NA_character_))
+  res1 <- assign_strata(df, "gear")
+  expect_equal(res1$STRATA, c("050", "050"))
+
+  res2 <- assign_strata(df, c("gear", "mesh"))
+  expect_equal(res2$STRATA, c("050_LM", "050_NA"))
+})
+
+test_that("calc_cochran_rate_strata aligns strata regardless of strata_complete order", {
+  trips <- tibble::tibble(
+    CAMSID = c("1", "2", "3"),
+    SUBTRIP = c("1", "1", "1"),
+    STRATA = c("trawl", "trawl", "dredge"),
+    LIVE_POUNDS = c(100, 200, 500)
+  )
+  bydat <- tibble::tibble(
+    CAMSID = c("1", "2"),
+    SUBTRIP = c("1", "1"),
+    LINK1 = c("L1", "L2"),
+    STRATA = c("trawl", "trawl"),
+    BYCATCH = c(10, 20),
+    KALL = c(100, 200)
+  )
+
+  # Unsorted strata_complete ("trawl" before "dredge")
+  res <- calc_cochran_rate_strata(
+    bydat = bydat,
+    trips = trips,
+    targCV = 0.3,
+    strata_name = "STRATA",
+    strata_complete = c("trawl", "dredge")
+  )
+
+  expect_equal(res$C$N[res$C$STRATA == "trawl"], 2)
+  expect_equal(res$C$N[res$C$STRATA == "dredge"], 1)
+  expect_equal(res$C$n[res$C$STRATA == "trawl"], 2)
+  expect_equal(res$C$n[res$C$STRATA == "dredge"], 0)
+  expect_equal(res$C$D[res$C$STRATA == "trawl"], 30, tolerance = 1e-8)
+  expect_equal(res$tout$n[res$tout$STRATA == "trawl"], 2)
+  expect_equal(res$tout$n[res$tout$STRATA == "dredge"], 0)
+
+  # Zero observed rows with unsorted strata_complete
+  res_empty <- calc_cochran_rate_strata(
+    bydat = bydat[0, ],
+    trips = trips,
+    targCV = 0.3,
+    strata_name = "STRATA",
+    strata_complete = c("trawl", "dredge")
+  )
+  expect_equal(res_empty$C$K[res_empty$C$STRATA == "trawl"], 300)
+  expect_equal(res_empty$C$K[res_empty$C$STRATA == "dredge"], 500)
+  expect_equal(res_empty$C$N[res_empty$C$STRATA == "trawl"], 2)
+  expect_equal(res_empty$C$N[res_empty$C$STRATA == "dredge"], 1)
+})
+
+test_that("get_covrow restores dplyr.summarise.inform option on exit", {
+  old_val <- getOption("dplyr.summarise.inform")
+  on.exit(options(dplyr.summarise.inform = old_val), add = TRUE)
+  options(dplyr.summarise.inform = TRUE)
+
+  df <- tibble::tibble(STRATA_USED_DESC = c("S1", "S1"), DISCARD = c(10, 20), CV = c(0.1, 0.1))
+  res <- get_covrow(df)
+  expect_true(isTRUE(getOption("dplyr.summarise.inform")))
+  expect_equal(res$covrow, c(3, 6))
+})
+
+test_that("summarise_single_discard_row collapses multi-species trips and stamps ITIS_TSN", {
+  df <- tibble::tibble(
+    LINK1 = c("L1", "L1", "L2"),
+    CAMSID = c("C1", "C1", "C2"),
+    SUBTRIP = c("1", "1", "1"),
+    SPECIES_ITIS = c("172735", "164712", "164712"),
+    ITIS_TSN = c("172735", "164712", "164712"),
+    DISCARD = c(5, 12, 8),
+    DISCARD_PRORATE = c(5, 12, 8),
+    OBS_DISCARD = c(5, 12, 8)
+  )
+
+  res <- summarise_single_discard_row(df, "172735")
+  expect_equal(nrow(res), 2L)
+  expect_true(all(res$ITIS_TSN == "172735"))
+  expect_equal(res$DISCARD[res$CAMSID == "C1"], 5)
+  expect_equal(res$DISCARD[res$CAMSID == "C2"], 0)
+})

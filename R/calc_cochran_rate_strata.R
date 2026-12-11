@@ -107,8 +107,9 @@ calc_cochran_rate_strata <- function(bydat
   )
 
   if(nrow(tout)>0){
-    C$K = tout$K
-    C$N = tout$N
+    midx_ck = match(C$STRATA, tout$STRATA)
+    C$K = tout$K[midx_ck]
+    C$N = tout$N[midx_ck]
   }
 
 
@@ -117,17 +118,17 @@ calc_cochran_rate_strata <- function(bydat
   if(nrow(bydat) > 0 ) {
     # C = ddply(bydat, "STRATA", function(x) cochran_calc_ss(x, x$N[1], targCV))
 
-    C = bydat %>%
-      dplyr::group_by(STRATA) %>%
-      dplyr::mutate(n_obs = n_distinct(paste(CAMSID,SUBTRIP,sep="_"))) %>%
+    C = bydat |>
+      dplyr::group_by(STRATA) |>
+      dplyr::mutate(n_obs = n_distinct(CAMSID, SUBTRIP)) |>
       dplyr::group_modify(~ calc_cochran_rate(
         df = .x,
         n_trips = as.numeric(.x$N[1]),
         n_obs = as.numeric(.x$n_obs[1]),
         CV_targ = targCV
       ),
-      .keep = T
-      ) %>%
+      .keep = TRUE
+      ) |>
       ungroup()
     # dplyr::group_modify(.f = calc_cochran_rate(l_N = .$N[1], l_CVtarg = targCV))
     # dplyr::summarise(calc_cochran_rate(.$N[1], targCV))
@@ -144,17 +145,20 @@ calc_cochran_rate_strata <- function(bydat
       as.data.frame() |>
       tidyr::complete(STRATA = tout$STRATA, fill=list(n=0))
 
-    # fill in observed trips for tout
-    tout$n <- C$n
+    # fill in observed trips for tout by STRATA
+    tout <- tout |>
+      dplyr::select(-dplyr::any_of("n")) |>
+      dplyr::left_join(C |> dplyr::select(STRATA, n), by = "STRATA")
 
-    # calculate discard
-    C$D = tout$K * C$RE_mean
-    C$K = tout$K
-    C$N = tout$N
+    # calculate discard aligned by STRATA
+    C <- C |>
+      dplyr::select(-dplyr::any_of(c("K", "N"))) |>
+      dplyr::left_join(tout |> dplyr::select(STRATA, K, N), by = "STRATA") |>
+      dplyr::mutate(D = K * RE_mean)
 
     # calculate a TOTAL CV from individual results
-    if(sum(C$D, na.rm=T) > 0) {
-      CVTOT = sqrt(sum(tout$K^2 * C$RE_var, na.rm=T))/sum(C$D, na.rm=T)
+    if(sum(C$D, na.rm=TRUE) > 0) {
+      CVTOT = sqrt(sum(C$K^2 * C$RE_var, na.rm=TRUE))/sum(C$D, na.rm=TRUE)
     } else {
       CVTOT = NA
     }

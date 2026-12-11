@@ -29,7 +29,7 @@ joined_table =  joined_table |>
 
   mutate(n_USED = case_when(DISCARD_SOURCE == 'I' ~ as.integer(n_obs_trips_f)
                             , DISCARD_SOURCE == 'T' ~ n_T
-                            , DISCARD_SOURCE == 'A'  ~ as.integer(n_obs_trips_f_a) # assumed (groundfish, second pass) &  n_obs_trips_f_a >= 5
+                            , DISCARD_SOURCE == 'A' & n_obs_trips_f_a >= 5 ~ as.integer(n_obs_trips_f_a) # assumed (groundfish, second pass) &  n_obs_trips_f_a >= 5
                             , DISCARD_SOURCE == 'A' & n_obs_trips_f_a < 5  ~ n_A2 # assumed with transition (groundfish, second pass)  & n_obs_trips_p_a >= 5
                             , DISCARD_SOURCE == 'GM' & n_obs_trips_f_a >= 5 ~ as.integer(n_obs_trips_f_a) # Gear Mesh (non-groundfish, second pass)
                             , DISCARD_SOURCE == 'GM' & n_obs_trips_f_a < 5  ~ n_GM2 # Gear Mesh with transition (non-groundfish, second pass) &  n_obs_trips_p_a >= 5
@@ -44,24 +44,20 @@ joined_table =  joined_table |>
 
 # Use the individual columns to group and tally unobs suntrips (N)
 
-for(iloop in 1:nrow(sidx)){
-  svars = str_split(sidx$STRATA_USED[iloop], ';')	|> unlist()
-  cidx = sapply(1:length(svars), function(x) which(colnames(joined_table) == svars[x]))
+for(iloop in seq_len(nrow(sidx))){
+  svars = str_split(sidx$STRATA_USED[iloop], ';') |> unlist()
 
   dtype = sidx$DISCARD_SOURCE[iloop]
 
   N_name = paste('N', dtype, sep = '_')
 
   ntable = joined_table |>
-    dplyr::group_by_at(vars(all_of(cidx))) |>
-    dplyr::mutate(DOCID = paste(CAMSID, SUBTRIP, sep = "_")) |>
-    dplyr::summarize(N = n_distinct(DOCID[is.na(LINK1)])  # This is number of unobs subtrips in strata in year_t
-                     ) |>
-    dplyr::rename({{N_name}} := N
-                  )
+    dplyr::group_by(dplyr::across(dplyr::all_of(svars))) |>
+    dplyr::summarize(N = n_distinct(CAMSID[is.na(LINK1)], SUBTRIP[is.na(LINK1)]), .groups = "drop") |>
+    dplyr::rename({{N_name}} := N)
 
   joined_table = joined_table |>
-    left_join(ntable, by = svars )
+    left_join(ntable, by = svars)
 
 }
 

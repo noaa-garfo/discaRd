@@ -17,7 +17,6 @@ make_assumed_rate <- function(bdat
 															# , species_nespp3 = '802'
 															, species_itis = '164712' # cod
 															, stratvars = c('GEARTYPE','meshgroup')){
-	require(rlang)
 
 	stratvars = toupper(stratvars)
 

@@ -65,24 +65,26 @@ discard_groundfish <- function(con
   cl <- makePSOCKcluster(ncores)
   registerDoParallel(cl, cores = ncores)
 
-  foreach(
-    i = 1:length(species$ITIS_TSN),
-    .export = c("pw", "database"),
-    .noexport = "con",
-    .packages = c("discaRd", "dplyr", "MAPS", "DBI", "ROracle", "apsdFuns", "keyring", "fst")
-  ) %op% {
+  tryCatch({
+    foreach(
+      i = seq_along(species$ITIS_TSN),
+      .export = c("pw", "database"),
+      .noexport = "con",
+      .packages = c("discaRd", "dplyr", "MAPS", "DBI", "ROracle", "apsdFuns", "keyring", "fst")
+    ) %op% {
 
-    options(keyring_file_lock_timeout = 100000)
+      options(keyring_file_lock_timeout = 100000)
 
-    # keyring unlock
-    if(!exists("pw")) {
-      con_run <- configr::read.config(file = here::here("configRun.toml"))
-      pw <- con_run$pw
-    }
+      # keyring unlock
+      if(!exists("pw")) {
+        con_run <- configr::read.config(file = here::here("configRun.toml"))
+        pw <- con_run$pw
+      }
 
-    keyring::keyring_unlock(keyring = 'apsd', password = pw)
+      keyring::keyring_unlock(keyring = 'apsd', password = pw)
 
-    con <- apsdFuns::roracle_login(key_name = 'apsd', key_service = database, schema = 'maps')
+      con <- apsdFuns::roracle_login(key_name = 'apsd', key_service = database, schema = 'maps')
+      on.exit(DBI::dbDisconnect(con), add = TRUE)
 
     t1 = Sys.time()
 
@@ -616,13 +618,11 @@ discard_groundfish <- function(con
 
     logr::log_print(paste('RUNTIME: ', round(difftime(t2, t1, units = "mins"),2), ' MINUTES',  sep = ''))
 
-    DBI::dbDisconnect(con)
-
   }
-
-  stopCluster(cl)
-
-  unregister()
+  }, finally = {
+    parallel::stopCluster(cl)
+    if (exists("unregister", mode = "function")) unregister() else foreach::registerDoSEQ()
+  })
 
   if(gf_trips_only == F){
 
@@ -659,21 +659,23 @@ discard_groundfish <- function(con
       cl2 <- makeCluster(ncores)
       registerDoParallel(cl2, cores = ncores)
 
-      foreach(
-        i = 1:length(species$ITIS_TSN),
-        .export = c("pw", "database"),
-        .noexport = "con",
-        .packages = c("discaRd", "dplyr", "MAPS", "DBI", "ROracle", "apsdFuns", "keyring", "fst")
-      ) %op% {
+      tryCatch({
+        foreach(
+          i = seq_along(species$ITIS_TSN),
+          .export = c("pw", "database"),
+          .noexport = "con",
+          .packages = c("discaRd", "dplyr", "MAPS", "DBI", "ROracle", "apsdFuns", "keyring", "fst")
+        ) %op% {
 
-        if(!exists("pw")) {
-          con_run <- configr::read.config(file = here::here("configRun.toml"))
-          pw <- con_run$pw
-        }
+          if(!exists("pw")) {
+            con_run <- configr::read.config(file = here::here("configRun.toml"))
+            pw <- con_run$pw
+          }
 
-        options(keyring_file_lock_timeout = 100000)
-        keyring::keyring_unlock(keyring = 'apsd', password = pw)
-        con <- apsdFuns::roracle_login(key_name = 'apsd', key_service = database, schema = 'maps')
+          options(keyring_file_lock_timeout = 100000)
+          keyring::keyring_unlock(keyring = 'apsd', password = pw)
+          con <- apsdFuns::roracle_login(key_name = 'apsd', key_service = database, schema = 'maps')
+          on.exit(DBI::dbDisconnect(con), add = TRUE)
 
       t1 = Sys.time()
 
@@ -1157,13 +1159,11 @@ discard_groundfish <- function(con
 
       logr::log_print(paste('RUNTIME: ', round(difftime(t2, t1, units = "mins"),2), ' MINUTES',  sep = ''))
 
-      DBI::dbDisconnect(con)
-
     }
-
-    parallel::stopCluster(cl2)
-
-    unregister()
+    }, finally = {
+      parallel::stopCluster(cl2)
+      if (exists("unregister", mode = "function")) unregister() else foreach::registerDoSEQ()
+    })
 
     ## ----estimate discards on scallop trips for each subACL stock using subroutine ----
 
@@ -1174,8 +1174,9 @@ discard_groundfish <- function(con
 
 
     con <- apsdFuns::roracle_login(key_name = 'apsd', key_service = database, schema = 'maps')
+    on.exit(DBI::dbDisconnect(con), add = TRUE)
 
-    for(i in 1:length(scal_gf_species$ITIS_TSN)){
+    for(i in seq_along(scal_gf_species$ITIS_TSN)){
 
       scallop_subroutine(FY = FY
                          , con = con
@@ -1187,7 +1188,7 @@ discard_groundfish <- function(con
 
     ## ----substitute scallop trips into non-gf trips ----
 
-    for(i in 1:length(scal_gf_species$ITIS_TSN)){
+    for(i in seq_along(scal_gf_species$ITIS_TSN)){
       start_time = Sys.time()
 
       GF_YEAR_EVAL = FY  # change variable name to avoid self selection..
@@ -1220,8 +1221,10 @@ discard_groundfish <- function(con
 
       # drop an CAMS Subtrip in scallop run
       t1 = t1 |>
-        # filter(CAMSID %!in% t2$CAMSID & SUBTRIP %!in% t2$SUBTRIP)
-        filter(CAMS_SUBTRIP %!in% t2$CAMS_SUBTRIP)
+        dplyr::anti_join(
+          t2 |> dplyr::select(CAMSID, SUBTRIP) |> dplyr::distinct(),
+          by = c("CAMSID", "SUBTRIP")
+        )
 
       # and now replace
       t3 = t1 |>

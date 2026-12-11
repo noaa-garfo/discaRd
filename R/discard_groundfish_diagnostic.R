@@ -60,7 +60,7 @@ discard_groundfish_diagnostic <- function(con = con_maps
 
   # add a second SECTORID for Common pool/all others
 
-  for(i in 1:length(species$ITIS_TSN)){
+  for(i in seq_along(species$ITIS_TSN)){
 
   t1 = Sys.time()
 
@@ -619,7 +619,7 @@ discard_groundfish_diagnostic <- function(con = con_maps
   						  , 'ACCESSAREA')
 
 
-  for(i in 1:length(species$ITIS_TSN)){
+  for(i in seq_along(species$ITIS_TSN)){
 
   t1 = Sys.time()
 
@@ -1066,7 +1066,7 @@ discard_groundfish_diagnostic <- function(con = con_maps
 
  if(nrow(scal_gf_species) > 0){
 
-  for(i in 1:length(scal_gf_species$ITIS_TSN)){
+  for(i in seq_along(scal_gf_species$ITIS_TSN)){
 
   save_dir = getwd()
 
@@ -1082,7 +1082,7 @@ discard_groundfish_diagnostic <- function(con = con_maps
   ## ----substitute scallop trips into non-gf trips ----
   # if(species_itis %in% c('172909', '172746')){
 
-  for(i in 1:length(scal_gf_species$ITIS_TSN)){
+  for(i in seq_along(scal_gf_species$ITIS_TSN)){
   # for(j in 2018:2019){
   start_time = Sys.time()
 
@@ -1112,8 +1112,10 @@ discard_groundfish_diagnostic <- function(con = con_maps
 
   		# drop an CAMS Subtrip in scallop run
   		t1 = t1 |>
-  		  # filter(CAMSID %!in% t2$CAMSID & SUBTRIP %!in% t2$SUBTRIP)
-  		filter(CAMS_SUBTRIP %!in% t2$CAMS_SUBTRIP)
+  		  dplyr::anti_join(
+  		    t2 |> dplyr::select(CAMSID, SUBTRIP) |> dplyr::distinct(),
+  		    by = c("CAMSID", "SUBTRIP")
+  		  )
 
   		# and now replace
   		t3 = t1 |>

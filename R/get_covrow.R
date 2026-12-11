@@ -50,7 +50,8 @@
 #'
 get_covrow <- function(joined_table){
 
-  options(dplyr.summarise.inform = FALSE)
+  old_opts <- options(dplyr.summarise.inform = FALSE)
+  on.exit(options(old_opts), add = TRUE)
 
   # Legaults covrow ----
   joined_table = joined_table |>

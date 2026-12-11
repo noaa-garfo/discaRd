@@ -43,24 +43,23 @@ make_strata_desc <- function(x, remove = FALSE) {
     dplyr::group_by(STRATA_USED) |>
     dplyr::group_split()
 
-  for(i in 1:length(x_list)) {
+  tab_list <- vector("list", length(x_list))
+
+  for(i in seq_along(x_list)) {
 
     cols <- unlist(stringr::str_split(unique(x_list[[i]]$STRATA_USED), ";"))
 
-    if(is.na(cols[1])) next
-    if(cols[1] == "") next
+    if(length(cols) == 0 || is.na(cols[1]) || cols[1] == "") next
 
-    tmp <- x_list[[i]] |>
-      tidyr::unite(col = STRATA_USED_DESC, cols, sep = ";", remove = FALSE) |>
+    tab_list[[i]] <- x_list[[i]] |>
+      tidyr::unite(col = "STRATA_USED_DESC", dplyr::all_of(cols), sep = ";", remove = FALSE) |>
       as.data.frame()
-
-    if(!exists("tab")) {
-      tab <- tmp
-    } else {
-      tab <- dplyr::bind_rows(tmp, tab)
-    }
   }
 
+  tab <- dplyr::bind_rows(tab_list)
+  if(nrow(tab) == 0) {
+    tab <- dplyr::mutate(x[0, , drop = FALSE], STRATA_USED_DESC = character(0))
+  }
   tab <- dplyr::ungroup(tab)
 
   if(isTRUE(remove)) {

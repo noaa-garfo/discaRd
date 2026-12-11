@@ -18,12 +18,11 @@ unite_by_source = function(mytable){
   cols_used = unlist(str_split(mytable$STRATA_USED, pattern =';')) |>
     unique()
 
-  if(cols_used[1] == ""){
+  if(length(cols_used) == 0 || is.na(cols_used[1]) || cols_used[1] == ""){
     mytable$STRATA_USED_DESC = ""
   } else {
     mytable = mytable |>
-      dplyr::rowwise() |>
-      tidyr::unite(col = 'STRATA_USED_DESC', cols_used, remove = F, sep = ';')
+      tidyr::unite(col = 'STRATA_USED_DESC', dplyr::all_of(cols_used), remove = FALSE, sep = ';')
   }
 
   mytable
