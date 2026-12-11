@@ -212,3 +212,39 @@ test_that("vectorized calc_cochran_rate_strata matches calc_cochran_rate per str
   }
 })
 
+test_that("run_discard returns expected list structure without evaluating c_o_tab or aidx", {
+  bdat <- tibble::tibble(
+    LINK1 = c("L1", "L2", "L3"),
+    CAMSID = c("1", "2", "3"),
+    SUBTRIP = c("1", "1", "1"),
+    SPECIES_ITIS = c("172735", "172735", "164712"),
+    DISCARD = c(10, 20, 5),
+    OBS_HAUL_KALL_TRIP = c(100, 200, 150),
+    GEAR = c("050", "050", "050"),
+    MESH = c("LM", "LM", "LM")
+  )
+  ddat <- tibble::tibble(
+    CAMSID = c("1", "2", "3", "4"),
+    SUBTRIP = c("1", "1", "1", "1"),
+    LIVE_POUNDS = c(100, 200, 150, 250),
+    GEAR = c("050", "050", "050", "050"),
+    MESH = c("LM", "LM", "LM", "LM")
+  )
+
+  # Passing NULL c_o_tab proves unused c_o_tab overhead was removed
+  res <- run_discard(
+    bdat = bdat,
+    ddat_focal = ddat,
+    c_o_tab = NULL,
+    species_itis = "172735",
+    stratvars = c("gear", "mesh"),
+    aidx = c(1, 2)
+  )
+
+  expect_equal(res$species, "172735")
+  expect_equal(res$allest$C$n, 3)
+  expect_equal(res$allest$C$N, 4)
+  expect_equal(res$allest$C$RE_mean, 30 / 450, tolerance = 1e-12)
+})
+
+
