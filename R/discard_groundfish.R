@@ -86,7 +86,7 @@ discard_groundfish <- function(con
       .packages = c("discaRd", "dplyr", "fst")
     ) %op% {
 
-      t1 = Sys.time()
+      time1 = Sys.time()
 
       logr::log_print(paste0('Running ', species$ITIS_NAME[i], ' for Fishing Year ', FY))
 
@@ -120,9 +120,9 @@ discard_groundfish <- function(con
 
       if (.Platform$OS.type == "unix") system(paste("chmod 770 ", outfile))
 
-      t2 = Sys.time()
+      time2 = Sys.time()
 
-      logr::log_print(paste('RUNTIME: ', round(difftime(t2, t1, units = "mins"),2), ' MINUTES',  sep = ''))
+      logr::log_print(paste('RUNTIME: ', round(difftime(time2, time1, units = "mins"),2), ' MINUTES',  sep = ''))
 
     }
   }, finally = {
@@ -175,7 +175,7 @@ discard_groundfish <- function(con
         .packages = c("discaRd", "dplyr", "fst")
       ) %op% {
 
-        t1 = Sys.time()
+        time1 = Sys.time()
 
         logr::log_print(paste0('Running non-groundfish trips for ', species$ITIS_NAME[i], ' Fishing Year ', FY))
 
@@ -202,9 +202,9 @@ discard_groundfish <- function(con
 
         if (.Platform$OS.type == "unix") system(paste("chmod 770 ", outfile))
 
-        t2 = Sys.time()
+        time2 = Sys.time()
 
-        logr::log_print(paste('RUNTIME: ', round(difftime(t2, t1, units = "mins"),2), ' MINUTES',  sep = ''))
+        logr::log_print(paste('RUNTIME: ', round(difftime(time2, time1, units = "mins"),2), ' MINUTES',  sep = ''))
 
       }
     }, finally = {
@@ -260,31 +260,31 @@ discard_groundfish <- function(con
       assign(paste0('outlist_df_scal'),  do.call(dplyr::bind_rows, res_scal))
       assign(paste0('outlist_df_',sp_itis,'_',GF_YEAR_EVAL),  do.call(rbind, res_gf))
 
-      t1  = get(paste0('outlist_df_',sp_itis,'_',GF_YEAR_EVAL))
+      tab1  = get(paste0('outlist_df_',sp_itis,'_',GF_YEAR_EVAL))
 
-      t2 = get(paste0('outlist_df_scal'))	|>
+      tab2 = get(paste0('outlist_df_scal'))	|>
         dplyr::filter(GF_YEAR == GF_YEAR_EVAL)
 
       #### Replace indexing with rbind (7/27/23) -----
       #### NA handling was dropping any trip with no activity code!! need to keep those.. ----
 
       # drop an CAMS Subtrip in scallop run
-      t1 = t1 |>
+      tab1 = tab1 |>
         dplyr::anti_join(
-          t2 |> dplyr::select(CAMSID, SUBTRIP) |> dplyr::distinct(),
+          tab2 |> dplyr::select(CAMSID, SUBTRIP) |> dplyr::distinct(),
           by = c("CAMSID", "SUBTRIP")
         )
 
       # and now replace
-      t3 = t1 |>
-        bind_rows(t2)
+      tab3 = tab1 |>
+        bind_rows(tab2)
 
       # force remove duplicates
-      t3 <- t3 |>
+      tab3 <- tab3 |>
         dplyr::distinct()
 
       # --- Overwrite the original non-gf with the new version including scallop replacement ----
-      write_fst(x = t3, path = gf_files)
+      write_fst(x = tab3, path = gf_files)
 
       if (.Platform$OS.type == "unix") system(paste("chmod 770 ", gf_files))
 

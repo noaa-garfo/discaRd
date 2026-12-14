@@ -84,7 +84,7 @@ discard_generic <- function(con = con_maps
     .packages = c("discaRd", "dplyr", "fst")
   ) %op% {
 
-    t1 = Sys.time()
+    time1 = Sys.time()
 
     species_itis <- as.character(species$ITIS_TSN[i])
     sp_cfg <- species_cfg[[i]]
@@ -111,9 +111,9 @@ discard_generic <- function(con = con_maps
     #
     # system(paste("chmod 770", outfile))
 
-    t2 = Sys.time()
+    time2 = Sys.time()
 
-    # print(paste('RUNTIME: ', round(difftime(t2, t1, units = "mins"),2), ' MINUTES',  sep = ''))
+    # print(paste('RUNTIME: ', round(difftime(time2, time1, units = "mins"),2), ' MINUTES',  sep = ''))
 
   }
 
