@@ -369,27 +369,7 @@ run_discard_gf_species <- function(species_itis,
   d_focal <- run_discard(bdat = bdat_gf, ddat = ddat_focal_gf, c_o_tab = ddat_focal,
                          species_itis = species_itis, stratvars = stratvars, aidx = seq_along(stratvars))
 
-  dest_strata_p <- d_prev$allest$C |>
-    dplyr::mutate(orate = round(n / N, 2), drate = RE_mean, KALL = K, disc_est = round(D), CV = round(RE_rse, 2)) |>
-    dplyr::select(STRATA, N, n, orate, drate, KALL, disc_est, CV)
-
-  dest_strata_f <- d_focal$allest$C |>
-    dplyr::mutate(orate = round(n / N, 2), drate = RE_mean, KALL = K, disc_est = round(D), CV = round(RE_rse, 2)) |>
-    dplyr::select(STRATA, N, n, orate, drate, KALL, disc_est, CV)
-
-  trans_rate_df <- dest_strata_f |>
-    dplyr::left_join(dest_strata_p, by = 'STRATA') |>
-    dplyr::mutate(
-      n_obs_trips_f = n.x,
-      n_obs_trips_p = dplyr::coalesce(n.y, 0),
-      in_season_rate = drate.x,
-      previous_season_rate = drate.y,
-      trans_rate = get_trans_rate(l_observed_trips = n_obs_trips_f, l_assumed_rate = previous_season_rate, l_inseason_rate = in_season_rate)
-    ) |>
-    dplyr::select(STRATA, n_obs_trips_f, n_obs_trips_p, in_season_rate, previous_season_rate, trans_rate, CV_f = CV.x) |>
-    dplyr::mutate(final_rate = dplyr::case_when((in_season_rate != trans_rate & !is.na(trans_rate)) ~ trans_rate))
-
-  trans_rate_df$final_rate <- dplyr::coalesce(trans_rate_df$final_rate, trans_rate_df$in_season_rate)
+  trans_rate_df <- compute_transition_rates(d_prev, d_focal)
 
   full_strata_table <- trans_rate_df |>
     dplyr::right_join(y = ddat_focal_gf, by = 'STRATA') |>
@@ -409,27 +389,7 @@ run_discard_gf_species <- function(species_itis,
   d_focal_pass2 <- run_discard(bdat = bdat_gf, ddat = ddat_focal_gf, c_o_tab = ddat_focal,
                                species_itis = species_itis, stratvars = stratvars_assumed, aidx = c(1))
 
-  dest_strata_p_pass2 <- d_prev_pass2$allest$C |>
-    dplyr::mutate(orate = round(n / N, 2), drate = RE_mean, KALL = K, disc_est = round(D), CV = round(RE_rse, 2)) |>
-    dplyr::select(STRATA, N, n, orate, drate, KALL, disc_est, CV)
-
-  dest_strata_f_pass2 <- d_focal_pass2$allest$C |>
-    dplyr::mutate(orate = round(n / N, 2), drate = RE_mean, KALL = K, disc_est = round(D), CV = round(RE_rse, 2)) |>
-    dplyr::select(STRATA, N, n, orate, drate, KALL, disc_est, CV)
-
-  trans_rate_df_pass2 <- dest_strata_f_pass2 |>
-    dplyr::left_join(dest_strata_p_pass2, by = 'STRATA') |>
-    dplyr::mutate(
-      n_obs_trips_f = n.x,
-      n_obs_trips_p = dplyr::coalesce(n.y, 0),
-      in_season_rate = drate.x,
-      previous_season_rate = drate.y,
-      trans_rate = get_trans_rate(l_observed_trips = n_obs_trips_f, l_assumed_rate = previous_season_rate, l_inseason_rate = in_season_rate)
-    ) |>
-    dplyr::select(STRATA, n_obs_trips_f, n_obs_trips_p, in_season_rate, previous_season_rate, trans_rate, CV_f = CV.x) |>
-    dplyr::mutate(final_rate = dplyr::case_when((in_season_rate != trans_rate & !is.na(trans_rate)) ~ trans_rate))
-
-  trans_rate_df_pass2$final_rate <- dplyr::coalesce(trans_rate_df_pass2$final_rate, trans_rate_df_pass2$in_season_rate)
+  trans_rate_df_pass2 <- compute_transition_rates(d_prev_pass2, d_focal_pass2)
 
   stock_only <- run_discard(bdat = bdat_gf, ddat_focal = ddat_focal_gf, c_o_tab = ddat_focal,
                             species_itis = species_itis, stratvars = stratvars[1:3])
@@ -613,27 +573,7 @@ run_discard_nongf_species <- function(species_itis,
   d_focal <- run_discard(bdat = bdat_non_gf, ddat = ddat_focal_non_gf, c_o_tab = ddat_focal,
                          species_itis = species_itis, stratvars = stratvars_nongf, aidx = c(1:2))
 
-  dest_strata_p <- d_prev$allest$C |>
-    dplyr::mutate(orate = round(n / N, 2), drate = RE_mean, KALL = K, disc_est = round(D), CV = round(RE_rse, 2)) |>
-    dplyr::select(STRATA, N, n, orate, drate, KALL, disc_est, CV)
-
-  dest_strata_f <- d_focal$allest$C |>
-    dplyr::mutate(orate = round(n / N, 2), drate = RE_mean, KALL = K, disc_est = round(D), CV = round(RE_rse, 2)) |>
-    dplyr::select(STRATA, N, n, orate, drate, KALL, disc_est, CV)
-
-  trans_rate_df <- dest_strata_f |>
-    dplyr::left_join(dest_strata_p, by = 'STRATA') |>
-    dplyr::mutate(
-      n_obs_trips_f = n.x,
-      n_obs_trips_p = dplyr::coalesce(n.y, 0),
-      in_season_rate = drate.x,
-      previous_season_rate = drate.y,
-      trans_rate = get_trans_rate(l_observed_trips = n_obs_trips_f, l_assumed_rate = previous_season_rate, l_inseason_rate = in_season_rate)
-    ) |>
-    dplyr::select(STRATA, n_obs_trips_f, n_obs_trips_p, in_season_rate, previous_season_rate, trans_rate, CV_f = CV.x) |>
-    dplyr::mutate(final_rate = dplyr::case_when((in_season_rate != trans_rate & !is.na(trans_rate)) ~ trans_rate))
-
-  trans_rate_df$final_rate <- dplyr::coalesce(trans_rate_df$final_rate, trans_rate_df$in_season_rate)
+  trans_rate_df <- compute_transition_rates(d_prev, d_focal)
 
   full_strata_table <- trans_rate_df |>
     dplyr::right_join(y = ddat_focal_non_gf, by = 'STRATA') |>
@@ -648,27 +588,7 @@ run_discard_nongf_species <- function(species_itis,
   d_focal_pass2 <- run_discard(bdat = bdat_non_gf, ddat = ddat_focal_non_gf, c_o_tab = ddat_focal,
                                species_itis = species_itis, stratvars = stratvars_assumed, aidx = c(1))
 
-  dest_strata_p_pass2 <- d_prev_pass2$allest$C |>
-    dplyr::mutate(orate = round(n / N, 2), drate = RE_mean, KALL = K, disc_est = round(D), CV = round(RE_rse, 2)) |>
-    dplyr::select(STRATA, N, n, orate, drate, KALL, disc_est, CV)
-
-  dest_strata_f_pass2 <- d_focal_pass2$allest$C |>
-    dplyr::mutate(orate = round(n / N, 2), drate = RE_mean, KALL = K, disc_est = round(D), CV = round(RE_rse, 2)) |>
-    dplyr::select(STRATA, N, n, orate, drate, KALL, disc_est, CV)
-
-  trans_rate_df_pass2 <- dest_strata_f_pass2 |>
-    dplyr::left_join(dest_strata_p_pass2, by = 'STRATA') |>
-    dplyr::mutate(
-      n_obs_trips_f = n.x,
-      n_obs_trips_p = dplyr::coalesce(n.y, 0),
-      in_season_rate = drate.x,
-      previous_season_rate = drate.y,
-      trans_rate = get_trans_rate(l_observed_trips = n_obs_trips_f, l_assumed_rate = previous_season_rate, l_inseason_rate = in_season_rate)
-    ) |>
-    dplyr::select(STRATA, n_obs_trips_f, n_obs_trips_p, in_season_rate, previous_season_rate, trans_rate, CV_f = CV.x) |>
-    dplyr::mutate(final_rate = dplyr::case_when((in_season_rate != trans_rate & !is.na(trans_rate)) ~ trans_rate))
-
-  trans_rate_df_pass2$final_rate <- dplyr::coalesce(trans_rate_df_pass2$final_rate, trans_rate_df_pass2$in_season_rate)
+  trans_rate_df_pass2 <- compute_transition_rates(d_prev_pass2, d_focal_pass2)
 
   bdat_2yrs <- dplyr::bind_rows(bdat_prev_non_gf, bdat_non_gf)
   ddat_non_gf_2yr <- dplyr::bind_rows(ddat_prev_non_gf, ddat_focal_non_gf)
