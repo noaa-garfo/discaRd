@@ -11,6 +11,8 @@ calc_cochran_rate(df, n_trips, n_obs, CV_targ = NA)
 
 \item{n_trips}{Number of total trips}
 
+\item{n_obs}{Number of observed trips}
+
 \item{CV_targ}{target CV}
 }
 \value{

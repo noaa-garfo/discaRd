@@ -1,7 +1,7 @@
 #' eflalo dataset from VMSTOOLS
 #'
 #' Fisheries data from ICES, masked for time and individual. 
-#' @seealso \code{\link{vmstools}}, \code{\link{make.obs.flag.dat}}
+#' @seealso `vmstools::make.obs.flag.dat`
 #' @usage
 #' data(eflalo)
 #' @format a dataframe

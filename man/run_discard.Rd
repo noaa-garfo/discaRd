@@ -25,8 +25,6 @@ run_discard(
 \item{stratvars}{stratification variables desired}
 
 \item{aidx}{subset of `stratvars` for a simplified stratification.}
-
-\item{year}{year where discard is needed}
 }
 \value{
 a list of:

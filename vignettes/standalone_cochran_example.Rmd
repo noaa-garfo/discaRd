@@ -1,0 +1,73 @@
+---
+title: "Standalone Cochran Discard Estimation"
+author: "Benjamin Galuardi"
+date: "`r Sys.Date()`"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Standalone Cochran Discard Estimation}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+```
+
+This vignette demonstrates offline Cochran ratio estimation in `discaRd` using synthetic trip and observer records (no Oracle connection required).
+
+## Create synthetic trip and observer data
+
+```{r synthetic_data, message = FALSE}
+library(discaRd)
+library(dplyr)
+
+set.seed(42)
+
+n_trips <- 200
+all_trips <- tibble(
+  CAMSID = as.character(seq_len(n_trips)),
+  SUBTRIP = "1",
+  SPECIES_ESTIMATION_REGION = sample(c("MA", "NE"), n_trips, replace = TRUE),
+  CAMS_GEAR_GROUP = sample(c("050", "132"), n_trips, replace = TRUE),
+  MESH_CAT = sample(c("LM", "SM"), n_trips, replace = TRUE),
+  LIVE_POUNDS = round(runif(n_trips, 200, 4000), 1)
+)
+
+obs_idx <- sample(seq_len(n_trips), 40)
+observed_trips <- all_trips[obs_idx, ] |>
+  mutate(
+    LINK1 = paste0("010L", seq_along(obs_idx)),
+    SPECIES_ITIS = "172735",
+    OBS_HAUL_KALL_TRIP = LIVE_POUNDS,
+    DISCARD = round(rpois(length(obs_idx), 5) * runif(length(obs_idx), 1, 6), 1)
+  )
+```
+
+## Run Cochran ratio estimation by strata
+
+`run_discard()` assigns strata from user-supplied columns, rolls up focal-species discards per observed subtrip, and calls `calc_cochran_rate_strata()`:
+
+```{r run_discard_example}
+res <- run_discard(
+  bdat = observed_trips,
+  ddat_focal = all_trips,
+  species_itis = "172735",
+  stratvars = c("SPECIES_ESTIMATION_REGION", "CAMS_GEAR_GROUP", "MESH_CAT")
+)
+
+res$allest$C |>
+  select(STRATA, N, n, RE_mean, RE_se, RE_rse, D, K)
+```
+
+## Overall fishery rate and CV
+
+```{r totals}
+tibble(
+  total_rate = res$allest$rTOT,
+  total_cv = res$allest$CVTOT,
+  total_discard_lbs = sum(res$allest$C$D, na.rm = TRUE)
+)
+```

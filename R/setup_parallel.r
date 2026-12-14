@@ -1,9 +1,14 @@
 #' Setup parallel
 #'
+#' @param n.cores Number of cores to register (defaults to all detected cores)
+#'
 #' @return creates settings to allow parallel processing
 #' @export
 #'
-#' @examples setup.parallel
+#' @examples
+#' \dontrun{
+#' setup_parallel(n.cores = 2)
+#' }
 
 setup_parallel <- function(n.cores=NULL){
   if(is.null(n.cores)){

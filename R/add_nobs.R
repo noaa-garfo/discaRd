@@ -1,7 +1,7 @@
 #' add_nobs
 #' add number of observed subtrips according to the `DISCARD_SOURCE` used
-#' `n` is number of obsereved subtrips used. This may cross fishing years in the case of Assumed (A) or transition rates (T). Gear only rates use two years of information so `n` for those is across two years (\year_{t} and \year_{t-1})
-#' @param joined_table
+#' `n` is number of observed subtrips used. This may cross fishing years in the case of Assumed (A) or transition rates (T). Gear only rates use two years of information so `n` for those is across two years (`year_t` and `year_t-1`).
+#' @param joined_table data frame produced during discard estimation containing `STRATA_USED`, `DISCARD_SOURCE`, `LINK1`, `CAMSID`, `SUBTRIP`, and sample-count columns.
 #'
 #' @return dataframe from input with additional columns for n_USED and N_USED
 #' @author Benjamin Galuardi

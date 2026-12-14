@@ -3,6 +3,7 @@
 #' This function estimates the discard rate using the Cochran ratio estimator and returns the mean rate as well as estimates of uncertainty and required sample sizes for a target CV
 #' @param df dataframe where each row is a trip. Requires LINK1, BYCATCH, KALL naming convention
 #' @param n_trips Number of total trips
+#' @param n_obs Number of observed trips
 #' @param CV_targ target CV
 #'
 #' @return observed sample size needed for target CV

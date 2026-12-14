@@ -8,7 +8,6 @@
 #' @return discard rate adjusted using prior years rate
 #' @export
 #' @details usually not called directly
-#' @seealso \code{\link{cochran.trans.calc}}
 #'
 #' @examples
 #'

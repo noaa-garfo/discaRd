@@ -533,6 +533,227 @@ test_that("discard_groundfish parallel and sequential runs produce identical .fs
   }
 })
 
+test_that("get_date_range returns expected start and end dates across FY_TYPEs", {
+  expect_equal(get_date_range(2017, "APRIL"), as.Date(c("2017-03-01", "2018-02-28")))
+  expect_equal(get_date_range(2018, "APRIL"), as.Date(c("2018-03-01", "2019-03-31")))
+  expect_equal(get_date_range(2022, "APRIL"), as.Date(c("2022-04-01", "2023-03-31")))
+
+  expect_equal(get_date_range(2023, "MARCH"), as.Date(c("2023-03-01", "2024-02-29")))
+  expect_equal(get_date_range(2022, "MARCH"), as.Date(c("2022-03-01", "2023-02-28")))
+
+  expect_equal(get_date_range(2022, "MAY"), as.Date(c("2022-05-01", "2023-04-30")))
+  expect_equal(get_date_range(2022, "CALENDAR"), as.Date(c("2022-01-01", "2022-12-31")))
+  expect_equal(get_date_range(2022, "HERRING"), as.Date(c("2022-01-01", "2022-12-31")))
+
+  expect_equal(get_date_range(2021, "NOVEMBER"), as.Date(c("2020-11-01", "2021-10-31")))
+  expect_equal(get_date_range(2022, "NOVEMBER"), as.Date(c("2021-11-01", "2022-12-31")))
+  expect_equal(get_date_range(2023, "NOVEMBER"), as.Date(c("2023-01-01", "2023-12-31")))
+})
+
+test_that("get_trans_rate weights assumed and inseason rates correctly", {
+  expect_equal(get_trans_rate(0, l_assumed_rate = 0.2, l_inseason_rate = 0.05, ntrans = 5), 0.2)
+  expect_equal(get_trans_rate(NA, l_assumed_rate = 0.2, l_inseason_rate = 0.05, ntrans = 5), 0.2)
+  expect_equal(get_trans_rate(5, l_assumed_rate = 0.2, l_inseason_rate = 0.05, ntrans = 5), 0.05)
+  expect_equal(get_trans_rate(10, l_assumed_rate = 0.2, l_inseason_rate = 0.05, ntrans = 5), 0.05)
+
+  # For v_trips = 2 < ntrans = 5, term1 = 0.7 / 2 = 0.35, term2 = 0.65
+  expected_2 <- 0.35 * 0.2 + 0.65 * 0.05
+  expect_equal(get_trans_rate(2, l_assumed_rate = 0.2, l_inseason_rate = 0.05, ntrans = 5), expected_2)
+
+  # When v_trips = 1, 0.7 / 1 = 0.7 -> term1 = 0.7, term2 = 0.3
+  expected_1 <- 0.7 * 0.2 + 0.3 * 0.05
+  expect_equal(get_trans_rate(1, l_assumed_rate = 0.2, l_inseason_rate = 0.05, ntrans = 5), expected_1)
+})
+
+test_that("assign_discard_source assigns expected codes for GF = 1 and GF = 0", {
+  base_tbl <- tibble::tibble(
+    CAMSID = as.character(1:7),
+    SUBTRIP = rep("1", 7),
+    LINK1 = c("L1", "L2", NA, NA, NA, NA, NA),
+    LINK3_OBS = c(1, 0, NA, NA, NA, NA, NA),
+    OFFWATCH_LINK1 = c(0, 0, NA, NA, NA, NA, NA),
+    n_obs_trips_f = c(10, 2, 5, 2, 1, 1, 1),
+    n_obs_trips_p = c(10, 2, 0, 5, 2, 1, 1),
+    n_obs_trips_f_a = c(10, 2, 0, 0, 5, 2, 1),
+    n_obs_trips_p_a = c(10, 6, 0, 0, 0, 5, 2)
+  )
+
+  gf_out <- assign_discard_source(base_tbl, GF = 1) |> dplyr::arrange(as.integer(CAMSID))
+  expect_equal(gf_out$DISCARD_SOURCE, c("O", "A", "I", "T", "A", "A", "B"))
+
+  nongf_out <- assign_discard_source(base_tbl, GF = 0) |> dplyr::arrange(as.integer(CAMSID))
+  expect_equal(nongf_out$DISCARD_SOURCE, c("O", "GM", "I", "T", "GM", "GM", "G"))
+})
+
+test_that("parse_discard_diag renames columns, cleans NaN/Inf, and handles DISCARD_SOURCE N", {
+  raw_diag <- tibble::tibble(
+    COMMON_NAME = c("ATLANTIC COD", "ATLANTIC COD"),
+    SPECIES_ESTIMATION_REGION = c("GOM", "GOM"),
+    SPECIES_ITIS = c("164712", "164712"),
+    ITIS_TSN = c("164712", "164712"),
+    SPECIES_ITIS_EVAL = c("164712", "164712"),
+    FULL_STRATA = c("S1", "S2"),
+    COAL_RATE = c(0.05, NaN),
+    DISCARD = c(12.5, NA_real_),
+    ACTIVITY_CODE_1 = c("NMS-SEC", "NMS-SEC"),
+    n_obs_trips_f = c(10L, 0L),
+    CV_f_a = c(0.12, Inf),
+    CV_b = c(0.25, NaN),
+    trans_rate_a = c(0.04, Inf),
+    BROAD_STOCK_RATE = c(0.06, NaN),
+    CV = c(0.10, Inf),
+    GEARCODE = c("050", "050"),
+    covrow = c(1.23456, Inf),
+    N_USED = c(20L, 5L),
+    n_USED = c(10L, 0L),
+    DISCARD_SOURCE = c("I", "B"),
+    STRATA_USED = c("S1", "S2"),
+    STRATA_USED_DESC = c("DESC1", "DESC2"),
+    DATE_TRIP = as.Date(c("2022-06-01", "2022-06-02")),
+    YEAR = c(2022L, 2022L),
+    FY_TYPE = c("MAY", "MAY"),
+    CAMSID = c("C1", "C2"),
+    SUBTRIP = c("1", "1"),
+    GF = c(1, 1),
+    AREA = c("514", "514"),
+    LINK1 = c(NA_character_, NA_character_),
+    OFFWATCH_LINK1 = c(NA_real_, NA_real_),
+    LINK3_OBS = c(NA_real_, NA_real_),
+    STRATA_ASSUMED = c("A1", "A2"),
+    OBS_DISCARD = c(0, 0),
+    OBS_KALL = c(0, 0),
+    SUBTRIP_KALL = c(1000, 500),
+    DISC_MORT_RATIO = c(1, 1),
+    NEGEAR = c("050", "050"),
+    CAMS_GEAR_GROUP = c("050", "050"),
+    MESH_CAT = c("LM", "LM"),
+    SCALLOP_AREA = c("NA", "NA")
+  )
+
+  parsed <- parse_discard_diag(raw_diag, FY_species = 2022, date_run = "2023-01-15")
+  expect_s3_class(parsed, "tbl_df")
+  expect_equal(parsed$FY, c(2022L, 2022L))
+  expect_equal(parsed$DATE_RUN, as.Date(c("2023-01-15", "2023-01-15")))
+  expect_equal(parsed$DISCARD_SOURCE, c("I", "N"))
+  expect_equal(parsed$STRATA_USED, c("S1", NA_character_))
+  expect_equal(parsed$STRATA_USED_DESC, c("DESC1", NA_character_))
+  expect_true(is.na(parsed$CAMS_CV[2]))
+  expect_true(is.na(parsed$CAMS_DISCARD_RATE[2]))
+  expect_true(is.na(parsed$CAMS_DISCARD_VARIANCE[2]))
+  expect_equal(parsed$N_OBSERVED[1], 10L)
+  expect_equal(parsed$N_UNOBSERVED[1], 10L)
+})
+
+test_that("discard_groundfish_diagnostic runs offline with em_tab and integrates with parse_discard_diag", {
+  species <- tibble::tibble(
+    ITIS_TSN = "164712",
+    ITIS_NAME = "ATLANTIC COD",
+    NESPP3 = "081",
+    RUN_ID = "MAY"
+  )
+
+  CAMS_GEAR_STRATA <- tibble::tibble(
+    GEARCODE = "050",
+    CAMS_GEAR_GROUP = "050",
+    NESPP3 = "081",
+    ESTIMATE_DISCARDS = 1
+  )
+  STOCK_AREAS <- tibble::tibble(
+    ITIS_TSN = "164712",
+    AREA = "514",
+    SPECIES_ESTIMATION_REGION = "GOM"
+  )
+  CAMS_DISCARD_MORTALITY_STOCK <- tibble::tibble(
+    ITIS_TSN = "164712",
+    SPECIES_ESTIMATION_REGION = "GOM",
+    CAMS_GEAR_GROUP = "050",
+    DISC_MORT_RATIO = 1.0
+  )
+  OBS_REMOVE <- tibble::tibble(
+    ITIS_TSN = "164712",
+    OBS_CODES = "999"
+  )
+  em_tab <- tibble::tibble(
+    SPECIES_ITIS_EVAL = character(0),
+    EM_COMPARISON = character(0),
+    EM_DISCARD = numeric(0),
+    DELTA_DISCARD = numeric(0),
+    NMFS_DISCARD = numeric(0),
+    NMFS_DISCARD_SOURCE = character(0),
+    VTRSERNO = character(0)
+  )
+
+  gf_dat <- tibble::tibble(
+    CAMSID = as.character(1:14),
+    SUBTRIP = rep("1", 14),
+    DOCID = paste0(1:14, "_1"),
+    VTRSERNO = paste0("V", 1:14),
+    DATE_TRIP = as.Date("2022-06-01") + 0:13,
+    YEAR = rep(2022L, 14),
+    GF_YEAR = c(rep(2022, 8), rep(2021, 6)),
+    SCAL_YEAR = c(rep(2022, 8), rep(2021, 6)),
+    GF = rep(1, 14),
+    AREA = rep("514", 14),
+    GEARCODE = rep("050", 14),
+    NEGEAR = rep("050", 14),
+    MESH_CAT = rep("LM", 14),
+    SECTID = rep("1", 14),
+    SECTOR_TYPE = rep("SECTOR", 14),
+    ACTIVITY_CODE_1 = rep("NMS-SEC", 14),
+    SCALLOP_AREA = rep("NA", 14),
+    EM = rep(NA_character_, 14),
+    REDFISH_EXEMPTION = rep(0, 14),
+    SNE_SMALLMESH_EXEMPTION = rep(0, 14),
+    XLRG_GILLNET_EXEMPTION = rep(0, 14),
+    EXEMPT_7130 = rep(0, 14),
+    TRIPCATEGORY = rep("ALL", 14),
+    ACCESSAREA = rep("OPEN", 14),
+    FED_OR_STATE = rep("FED", 14),
+    COMMON_NAME = rep("ATLANTIC COD", 14),
+    SPECIES_ITIS = rep("164712", 14),
+    ITIS_TSN = rep("164712", 14),
+    NESPP3 = rep("081", 14),
+    SUBTRIP_KALL = rep(1000, 14),
+    OBS_KALL = c(rep(1000, 6), rep(0, 2), rep(1000, 5), 0),
+    LINK1 = c(paste0("010L", 1:6), NA, NA, paste0("010L", 9:13), NA),
+    LINK3_OBS = c(rep(1, 6), NA, NA, rep(1, 5), NA),
+    OFFWATCH_LINK1 = c(rep(0, 6), NA, NA, rep(0, 5), NA),
+    FISHDISP = rep("001", 14),
+    SOURCE = rep("NEFOP", 14),
+    DISCARD = c(rep(50, 6), 0, 0, rep(40, 5), 0),
+    DISCARD_PRORATE = c(rep(50, 6), 0, 0, rep(40, 5), 0),
+    OBS_DISCARD = c(rep(50, 6), 0, 0, rep(40, 5), 0)
+  )
+  non_gf_dat <- gf_dat |> dplyr::mutate(GF = 0, CAMSID = paste0("NG_", CAMSID), DOCID = paste0("NG_", DOCID))
+
+  res <- NULL
+  utils::capture.output(
+    res <- discard_groundfish_diagnostic(
+      con = NULL,
+      species = species,
+      FY = 2022,
+      gf_dat = gf_dat,
+      non_gf_dat = non_gf_dat,
+      return_table = TRUE,
+      return_summary = TRUE,
+      CAMS_GEAR_STRATA = CAMS_GEAR_STRATA,
+      STOCK_AREAS = STOCK_AREAS,
+      CAMS_DISCARD_MORTALITY_STOCK = CAMS_DISCARD_MORTALITY_STOCK,
+      OBS_REMOVE = OBS_REMOVE,
+      em_tab = em_tab
+    )
+  )
+
+  expect_type(res, "list")
+  expect_true(all(c("trips_discard", "discard_summary") %in% names(res)))
+  expect_gt(nrow(res$trips_discard), 0)
+  expect_gt(nrow(res$discard_summary), 0)
+
+  parsed <- parse_discard_diag(res$trips_discard, FY_species = 2022, date_run = as.Date("2023-01-01"))
+  expect_gt(nrow(parsed), 0)
+  expect_true(all(c("CAMS_DISCARD", "CAMS_DISCARD_VARIANCE", "DISCARD_SOURCE") %in% names(parsed)))
+})
+
 
 
 

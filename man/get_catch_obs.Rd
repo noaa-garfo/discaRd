@@ -31,7 +31,7 @@ get_catch_obs(
 }
 \value{
 a list with the elements needed for discard estimation:
-* gf_dat : a data frame of groundfish only trips. This is used only in \link{discard_groundfish.R}
+* gf_dat : a data frame of groundfish only trips. This is used only in \link{discard_groundfish}
 * non_gf_dat : data frame of only non groundfish trips
 * all_dat : data frame of all trips
 }
@@ -39,6 +39,7 @@ a list with the elements needed for discard estimation:
 Get Catch OBS data
 }
 \examples{
+\dontrun{
 # Main example
 dat = get_catch_obs(con_maps, 2021, 2022)
 gf_dat = dat$gf_dat
@@ -46,5 +47,6 @@ non_gf_dat = dat$non_gf_dat
 all_dat = dat$all_dat
 rm(dat)
 gc()
+}
 
 }

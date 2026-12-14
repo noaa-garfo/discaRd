@@ -5,7 +5,8 @@ Version: 2.3.2
 Date: 2026-03-12
 Author: Benjamin Galuardi, Daniel Linden, Brant McAfee, Daniel J. Hocking, Kristopher Winiarski
 Maintainer: Benjamin Galuardi <benjamin.galuardi@noaa.gov>
-Description: functions for calculating Cochran bycatch estimator and CV. Version 2.0 has functionality to run within Catch Accounting and Monitoring System (CAMS)
+Description: Functions for calculating Cochran bycatch estimator and CV. Version 2.0 has functionality to run within Catch Accounting and Monitoring System (CAMS).
+Depends: R (>= 4.1.0)
 License: GPL-3
 Imports:
 	dplyr,
@@ -34,6 +35,7 @@ Suggests:
     gbm,
     ggplot2,
     MAPS,
+    apsdFuns,
     testthat (>= 3.0.0)
 NeedsCompilation: no
 ByteCompile: yes

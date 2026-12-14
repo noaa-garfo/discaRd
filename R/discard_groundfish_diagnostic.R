@@ -17,13 +17,16 @@
 #' @param CAMS_DISCARD_MORTALITY_STOCK support table sourced from Oracle
 #' @param OBS_REMOVE support table sourced from Oracle
 #' @param test_schema schema used for the diagnostic. For NEFSC, this will be `CAMS_GARFO`. For GARFO, this could be `CAMS_GARFO` on DB01P but should be `MAPS` is using CAMSDB
+#' @param em_tab optional pre-loaded EM delta table (used to avoid querying Oracle during offline tests)
 #'
 #' @return nothing currently, writes out to fst files (add oracle?)
 #' @author Benjamin Galuardi
 #' @export
 #'
 #' @examples
-#' see vignette
+#' \dontrun{
+#' # See package vignettes for diagnostic workflow examples
+#' }
 #'
 discard_groundfish_diagnostic <- function(con = con_maps
                                           , test_schema = 'CAMS_GARFO'
@@ -37,6 +40,7 @@ discard_groundfish_diagnostic <- function(con = con_maps
                                           , STOCK_AREAS = STOCK_AREAS
                                           , CAMS_DISCARD_MORTALITY_STOCK = CAMS_DISCARD_MORTALITY_STOCK
                                           , OBS_REMOVE = OBS_REMOVE
+                                          , em_tab = NULL
                                           ) {
 
   FY_TYPE = species$RUN_ID[1]
@@ -68,7 +72,8 @@ discard_groundfish_diagnostic <- function(con = con_maps
 
     logr::log_print(paste0('Adding EM values for ', species$ITIS_NAME[i], ' Groundfish Trips ', FY))
 
-    em_tab = ROracle::dbGetQuery(conn = con, statement = paste0("
+    if (is.null(em_tab)) {
+      em_tab = ROracle::dbGetQuery(conn = con, statement = paste0("
   			 select  ITIS_TSN as SPECIES_ITIS_EVAL
   			 , EM_COMPARISON
   			 , EM_DISCARD
@@ -79,7 +84,8 @@ discard_groundfish_diagnostic <- function(con = con_maps
   			 from
   			 ", test_schema, ".CAMS_GF_EM_DELTA_VTR_DISCARD
   			 ")) |>
-      as_tibble()
+        as_tibble()
+    }
 
     emjoin <- run_discard_gf_species(
       species_itis = species_itis,

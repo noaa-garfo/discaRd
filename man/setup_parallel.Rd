@@ -6,6 +6,9 @@
 \usage{
 setup_parallel(n.cores = NULL)
 }
+\arguments{
+\item{n.cores}{Number of cores to register (defaults to all detected cores)}
+}
 \value{
 creates settings to allow parallel processing
 }
@@ -13,5 +16,7 @@ creates settings to allow parallel processing
 Setup parallel
 }
 \examples{
-setup.parallel
+\dontrun{
+setup_parallel(n.cores = 2)
+}
 }

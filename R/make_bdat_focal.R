@@ -1,7 +1,6 @@
 #' Get Observed trips for discard year
 #' This function utilizes the DISCARD field in CAMS_OBS_CATCH. This value must be used for d/k calculations since it represents the observed part of a trip.
 #' @param bdat table of observed trips that can include (and should include) multiple years
-#' @param year Year where discard estimate is needed
 #' @param species_itis species of interest using SPECIES ITIS code
 #' @param stratvars Stratification variables. These must be columns available in `bdat`. Not case sensitive.
 #'

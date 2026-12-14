@@ -40,6 +40,7 @@ This function is a special case of \link{run_discard}. When stock is used as a s
 The advantage of having this as a function is it may easily be run in a loop.
 }
 \examples{
+\dontrun{
 stratvars_scalgf = c("SPECIES_ESTIMATION_REGION"
 , "CAMS_GEAR_GROUP" 
 , "MESHGROUP"     
@@ -63,5 +64,6 @@ kk = kk+1
 }
 BROAD_STOCK_RATE_TABLE = do.call(rbind, BROAD_STOCK_RATE_TABLE)
 rm(kk, k)
+}
 
 }

@@ -20,20 +20,9 @@ Get total number of trips (N) and observed trips (n) in a strata
 Get the row-based covariance based on Chris Legault's equations/markdown
 }
 \examples{
-
-# all discard_sources
-R no
-I yes
-EM yes
-N no
-O no
-B yes
-A yes
-DELTA yes
-T yes
-GM yes
-G yes
- # example
+\dontrun{
+# all discard_sources:
+# R no, I yes, EM yes, N no, O no, B yes, A yes, DELTA yes, T yes, GM yes, G yes
 
 # first, run discard_diagnostic for any species
 joined_table = mydiscard$trips_discard
@@ -57,6 +46,7 @@ joined_table |>
 									 , n_used = max(n_USED, na.rm = T)
 	) |>
 	View()
+}
 
 
 }

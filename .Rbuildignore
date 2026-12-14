@@ -4,3 +4,8 @@
 ^docs$
 ^pkgdown$
 ^CAMS$
+^CIE-2016$
+^defunct$
+^notes$
+^vignettes/.*_files$
+^vignettes/.*\.html$

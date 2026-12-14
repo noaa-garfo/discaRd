@@ -20,6 +20,6 @@ data(eflalo)
 Niels Hintzen, Francois Bastardie and Doug Beare (2014). vmstools: For analysing fisheries VMS (Vessel Monitoring System) data. R package version 0.72. http://CRAN.R-project.org/package=vmstools
 }
 \seealso{
-\code{\link{vmstools}}, \code{\link{make.obs.flag.dat}}
+`vmstools::make.obs.flag.dat`
 }
 \keyword{datasets}

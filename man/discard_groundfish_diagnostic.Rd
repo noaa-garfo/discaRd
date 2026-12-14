@@ -16,7 +16,8 @@ discard_groundfish_diagnostic(
   CAMS_GEAR_STRATA = CAMS_GEAR_STRATA,
   STOCK_AREAS = STOCK_AREAS,
   CAMS_DISCARD_MORTALITY_STOCK = CAMS_DISCARD_MORTALITY_STOCK,
-  OBS_REMOVE = OBS_REMOVE
+  OBS_REMOVE = OBS_REMOVE,
+  em_tab = NULL
 )
 }
 \arguments{
@@ -43,6 +44,8 @@ discard_groundfish_diagnostic(
 \item{CAMS_DISCARD_MORTALITY_STOCK}{support table sourced from Oracle}
 
 \item{OBS_REMOVE}{support table sourced from Oracle}
+
+\item{em_tab}{optional pre-loaded EM delta table (used to avoid querying Oracle during offline tests)}
 }
 \value{
 nothing currently, writes out to fst files (add oracle?)
@@ -55,7 +58,9 @@ The original function pushed .fst files directly to the Wind server at GARFO. Th
 When running windowpane or yellowtail flounders, this function will save .fst files of scallop trips locally. These will be auto-saved in your working directory.
 }
 \examples{
-see vignette
+\dontrun{
+# See package vignettes for diagnostic workflow examples
+}
 
 }
 \author{

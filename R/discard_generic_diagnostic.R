@@ -19,7 +19,7 @@
 #' @export
 #'
 #' @examples
-#'
+#' \dontrun{
 #' 		#--------------------------------------------------------------------------#
 #'
 #' # you can also use odbc, or connect via server using keyring or other method
@@ -121,6 +121,7 @@
 #' 					 , SPECIES_ESTIMATION_REGION = SPECIES_ESTIMATION_REGION) |>
 #' 		ungroup()
 #'
+#' }
 #' }
 
 

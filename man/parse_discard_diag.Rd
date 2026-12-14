@@ -10,11 +10,9 @@ parse_discard_diag(joined_table, FY_species = 2018, date_run = NULL)
 \arguments{
 \item{joined_table}{data framesourced from diagnostic discard run. This table is an intermediary table that must be processed before uploadeing to `CAMS_DISCARD_ALL_YEARS`}
 
+\item{FY_species}{Fishing Year run}
+
 \item{date_run}{either NULL or a specific date object. If `NULL`, it defaults to the date the function was run}
-
-\item{FY}{Fishing Year run}
-
-\item{gf_only}{logical}
 }
 \value{
 a data frame with columns corresponding to `CAMS_DISCARD_ALL_YEARS`

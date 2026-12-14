@@ -3,7 +3,6 @@
 #' @param bdat table of observed trips that can include (and should include) multiple years
 #' @param ddat_focal table of observed trips for discard year
 #' @param c_o_tab matched table of observed and commerical trips
-#' @param year year where discard is needed
 #' @param species_itis species of interest using SPECIES_ITIS code
 #' @param stratvars stratification variables desired
 #' @param aidx subset of `stratvars` for a simplified stratification.

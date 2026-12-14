@@ -17,8 +17,6 @@ make_bdat_focal(
 \item{species_itis}{species of interest using SPECIES ITIS code}
 
 \item{stratvars}{Stratification variables. These must be columns available in `bdat`. Not case sensitive.}
-
-\item{year}{Year where discard estimate is needed}
 }
 \value{
 a tibble with LINK1, CAMSID, SUBTRIP, STRATA, KALL, BYCATCH. Kept all (KALL) is rolled up by subtrip. BYCATCH is the observed discard of the species of interest.

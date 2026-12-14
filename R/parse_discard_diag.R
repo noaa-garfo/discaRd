@@ -2,9 +2,8 @@
 #' Parses discard results, cleans the table (e.g. infinite).
 #'
 #'
-#' @param FY Fishing Year run
 #' @param joined_table data framesourced from diagnostic discard run. This table is an intermediary table that must be processed before uploadeing to `CAMS_DISCARD_ALL_YEARS`
-#' @param gf_only logical
+#' @param FY_species Fishing Year run
 #' @param date_run either NULL or a specific date object. If `NULL`, it defaults to the date the function was run
 #'
 #' @return a data frame with columns corresponding to `CAMS_DISCARD_ALL_YEARS`
@@ -19,10 +18,10 @@ parse_discard_diag <- function(joined_table
   if(is.null(date_run)) {
     date_run <- Sys.Date()
   }
-  if(class(date_run) != "Date") {
+  if(!inherits(date_run, "Date")) {
     date_run <- as.Date(date_run)
   }
-  if(class(date_run) != "Date") {
+  if(!inherits(date_run, "Date")) {
     date_run <- Sys.Date()
   }
 

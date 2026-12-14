@@ -43,7 +43,7 @@ discard_generic_diagnostic(
 The original function pushed .fst files directly to the Wind server at GARFO. This version does not do that and only produces local results.
 }
 \examples{
-
+\dontrun{
 		#--------------------------------------------------------------------------#
 
 # you can also use odbc, or connect via server using keyring or other method
@@ -145,6 +145,7 @@ if(species$ITIS_TSN == '079718'){
 					 , SPECIES_ESTIMATION_REGION = SPECIES_ESTIMATION_REGION) |>
 		ungroup()
 
+}
 }
 }
 \author{

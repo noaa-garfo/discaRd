@@ -16,8 +16,6 @@ make_assumed_rate(
 \item{species_itis}{species of interest using SPECIES_ITIS code}
 
 \item{stratvars}{Stratification variables. These must be columns available in `bdat`. Not case sensitive. Thiws should be a subset of those used in `make_bdat_focal`.}
-
-\item{year}{Year where discard estimate is needed}
 }
 \value{
 a tibbleS with STRATA, KALL (Kept All), BYCATCH (discard of species), dk (discard rate)

@@ -4,9 +4,12 @@
 \alias{add_nobs}
 \title{add_nobs
 add number of observed subtrips according to the `DISCARD_SOURCE` used
-`n` is number of obsereved subtrips used. This may cross fishing years in the case of Assumed (A) or transition rates (T). Gear only rates use two years of information so `n` for those is across two years (\year_{t} and \year_{t-1})}
+`n` is number of observed subtrips used. This may cross fishing years in the case of Assumed (A) or transition rates (T). Gear only rates use two years of information so `n` for those is across two years (`year_t` and `year_t-1`).}
 \usage{
 add_nobs(joined_table)
+}
+\arguments{
+\item{joined_table}{data frame produced during discard estimation containing `STRATA_USED`, `DISCARD_SOURCE`, `LINK1`, `CAMSID`, `SUBTRIP`, and sample-count columns.}
 }
 \value{
 dataframe from input with additional columns for n_USED and N_USED
@@ -14,7 +17,7 @@ dataframe from input with additional columns for n_USED and N_USED
 \description{
 add_nobs
 add number of observed subtrips according to the `DISCARD_SOURCE` used
-`n` is number of obsereved subtrips used. This may cross fishing years in the case of Assumed (A) or transition rates (T). Gear only rates use two years of information so `n` for those is across two years (\year_{t} and \year_{t-1})
+`n` is number of observed subtrips used. This may cross fishing years in the case of Assumed (A) or transition rates (T). Gear only rates use two years of information so `n` for those is across two years (`year_t` and `year_t-1`).
 }
 \author{
 Benjamin Galuardi

@@ -6,13 +6,14 @@
 #' @export
 #'
 #' @examples
-#'
+#' \dontrun{
 #' tab_list =joined_table |>
 #' group_split(DISCARD_SOURCE, GF) |>   # group_split may be deprecated in the future..
 #'   lapply(unite_by_source)
 #'
 #' joined_table = do.call(rbind, tab_list) |>
 #'   as_tibble()
+#' }
 #'
 unite_by_source = function(mytable){
   cols_used = unlist(str_split(mytable$STRATA_USED, pattern =';')) |>

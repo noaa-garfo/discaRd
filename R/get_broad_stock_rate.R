@@ -16,6 +16,7 @@
 #' @export
 #'
 #' @examples
+#' \dontrun{
 #' stratvars_scalgf = c("SPECIES_ESTIMATION_REGION"
 #' , "CAMS_GEAR_GROUP" 
 #' , "MESHGROUP"     
@@ -44,6 +45,7 @@
 #' BROAD_STOCK_RATE_TABLE = do.call(rbind, BROAD_STOCK_RATE_TABLE)
 
 #' rm(kk, k)
+#' }
 #'
 get_broad_stock_rate = function(bdat, ddat_focal_sp, ddat_focal, species_itis, stratvars, stock = 'GOM'){
 

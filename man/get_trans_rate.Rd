@@ -29,6 +29,3 @@ usually not called directly
 plot(get_trans_rate(l_observed_trips = 1:100, l_assumed_rate = 0.001, l_inseason_rate = .0005, ntrans = 50), typ = 'l', ylab = 'Discard rate', xlab = 'Number of in season trips')
 
 }
-\seealso{
-\code{\link{cochran.trans.calc}}
-}
